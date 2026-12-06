@@ -71,8 +71,11 @@ jobs:
         run: |
           $out = "apps/desktop/src-tauri/resources/ggml-base.en.bin"
           $url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin"
-          Invoke-WebRequest -Uri $url -OutFile $out
-          Write-Host "Model size: $((Get-Item $out).Length) bytes"
+          curl.exe --fail --location --silent --show-error --retry 2 --connect-timeout 20 --max-time 240 --output $out $url
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the bundled Whisper model" }
+          if ((Get-FileHash -LiteralPath $out -Algorithm SHA1).Hash -ne '137c40403d78fd54d454da0f9bd998f78703390c') {
+            throw "The bundled Whisper model failed checksum verification"
+          }
 
       - name: Build full version
         uses: tauri-apps/tauri-action@v0
