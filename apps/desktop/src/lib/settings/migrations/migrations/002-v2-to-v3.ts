@@ -30,7 +30,6 @@ export const migrationV2ToV3: MigrationV2ToV3 = {
         engineLab: true,
         gpuWhisper: true,
         localLlmPolish: true,
-        requireAuth: false,
       },
     };
   },

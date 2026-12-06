@@ -47,7 +47,7 @@ import {
   WHISPER_TIER_LABELS,
   WHISPER_TIER_ORDER,
 } from '~/types/whisper-models';
-import { queryClient } from '~/trpc';
+import { queryClient } from '~/lib/query-client';
 
 type GpuWhisperModelsCardProps = {
   onRefreshStatus: () => void;

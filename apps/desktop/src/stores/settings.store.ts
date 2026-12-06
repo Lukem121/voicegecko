@@ -3,7 +3,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { LazyStore } from '@tauri-apps/plugin-store';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import { analytics } from '~/lib/analytics/posthog-analytics';
 import { CURRENT_SETTINGS_VERSION } from '~/lib/settings/migrations/registry';
 // Import versioned settings types
 import type {
@@ -112,8 +111,6 @@ const defaultSettings: AppSettings = {
   },
   // Update preferences are added lazily to preserve migration path
   privacy: {
-    usageAnalytics: true,
-    crashReports: true,
     airGap: false,
   },
   personalization: {
@@ -144,7 +141,6 @@ const defaultSettings: AppSettings = {
     engineLab: true,
     gpuWhisper: true,
     localLlmPolish: false,
-    requireAuth: false,
   },
 };
 
@@ -209,7 +205,6 @@ export const useSettingsStore = create<SettingsState>()(
               engineLab: featureSettings.engineLab,
               gpuWhisper: featureSettings.gpuWhisper,
               localLlmPolish: featureSettings.localLlmPolish,
-              requireAuth: featureSettings.requireAuth,
             },
           }).catch(() => undefined);
 
@@ -297,26 +292,10 @@ export const useSettingsStore = create<SettingsState>()(
 
       updateAudioDevice: async (device) => {
         const { settings } = get();
-        const oldDevice = settings.audio.selectedDevice;
         const newSettings = {
           ...settings,
           audio: { ...settings.audio, selectedDevice: device },
         };
-
-        // Track audio device change
-        analytics.track('settings_changed', {
-          category: 'audio',
-          setting_key: 'selectedDevice',
-          old_value: oldDevice?.name ?? null,
-          new_value: device?.name ?? null,
-        });
-
-        if (device) {
-          analytics.track('audio_device_changed', {
-            device_name: device.name,
-            device_type: device.name ? 'custom' : 'default',
-          });
-        }
 
         set({ settings: newSettings });
         await saveWithMeta(settingsStore, 'selectedDevice', device);
@@ -324,19 +303,10 @@ export const useSettingsStore = create<SettingsState>()(
 
       updateNotificationSound: async (sound) => {
         const { settings } = get();
-        const oldSound = settings.audio.selectedSound;
         const newSettings = {
           ...settings,
           audio: { ...settings.audio, selectedSound: sound },
         };
-
-        // Track notification sound change
-        analytics.track('settings_changed', {
-          category: 'audio',
-          setting_key: 'selectedSound',
-          old_value: oldSound,
-          new_value: sound,
-        });
 
         set({ settings: newSettings });
         await saveWithMeta(settingsStore, 'selectedSound', sound);
@@ -461,19 +431,10 @@ export const useSettingsStore = create<SettingsState>()(
 
       updatePrivacySetting: async (key, value) => {
         const { settings } = get();
-        const oldValue = settings.privacy[key];
         const newSettings = {
           ...settings,
           privacy: { ...settings.privacy, [key]: value },
         };
-
-        // Track privacy setting change
-        analytics.track('settings_changed', {
-          category: 'privacy',
-          setting_key: key,
-          old_value: oldValue,
-          new_value: value,
-        });
 
         set({ settings: newSettings });
         await saveWithMeta(settingsStore, `privacy.${key}`, value);
@@ -481,19 +442,10 @@ export const useSettingsStore = create<SettingsState>()(
 
       updatePersonalizationSetting: async (key, value) => {
         const { settings } = get();
-        const oldValue = settings.personalization[key];
         const newSettings = {
           ...settings,
           personalization: { ...settings.personalization, [key]: value },
         };
-
-        // Track personalization setting change
-        analytics.track('settings_changed', {
-          category: 'personalization',
-          setting_key: key,
-          old_value: oldValue,
-          new_value: value,
-        });
 
         set({ settings: newSettings });
         await saveWithMeta(settingsStore, `personalization.${key}`, value);
@@ -501,18 +453,10 @@ export const useSettingsStore = create<SettingsState>()(
 
       updateDictationSetting: async (key, value) => {
         const { settings } = get();
-        const oldValue = settings.dictation[key];
         const newSettings = {
           ...settings,
           dictation: { ...settings.dictation, [key]: value },
         };
-
-        analytics.track('settings_changed', {
-          category: 'dictation',
-          setting_key: key,
-          old_value: oldValue,
-          new_value: value,
-        });
 
         set({ settings: newSettings });
         await saveWithMeta(settingsStore, `dictation.${key}`, value);
@@ -524,18 +468,10 @@ export const useSettingsStore = create<SettingsState>()(
 
       updateFeatureSetting: async (key, value) => {
         const { settings } = get();
-        const oldValue = settings.features[key];
         const newSettings = {
           ...settings,
           features: { ...settings.features, [key]: value },
         };
-
-        analytics.track('settings_changed', {
-          category: 'dictation',
-          setting_key: `features.${key}`,
-          old_value: oldValue,
-          new_value: value,
-        });
 
         set({ settings: newSettings });
         await saveWithMeta(settingsStore, `features.${key}`, value);
@@ -555,12 +491,6 @@ export const useSettingsStore = create<SettingsState>()(
 
       playTestSound: async () => {
         const { settings } = get();
-
-        // Track notification sound test
-        analytics.track('notification_sound_tested', {
-          sound_name: settings.audio.selectedSound,
-          volume: settings.audio.notificationVolume,
-        });
 
         // Check if interaction sounds are enabled
         if (!settings.personalization.interactionSounds) {
@@ -623,10 +553,6 @@ async function loadAudioSettings(): Promise<AudioSettings> {
 
 async function loadPrivacySettings(): Promise<PrivacySettings> {
   return {
-    usageAnalytics:
-      (await settingsStore.get<boolean>('privacy.usageAnalytics')) ?? true,
-    crashReports:
-      (await settingsStore.get<boolean>('privacy.crashReports')) ?? true,
     airGap: (await settingsStore.get<boolean>('privacy.airGap')) ?? false,
   };
 }
@@ -687,8 +613,6 @@ async function loadFeatureSettings(): Promise<SettingsV3FeatureFlags> {
       (await settingsStore.get<boolean>('features.gpuWhisper')) ?? true,
     localLlmPolish:
       (await settingsStore.get<boolean>('features.localLlmPolish')) ?? false,
-    requireAuth:
-      (await settingsStore.get<boolean>('features.requireAuth')) ?? false,
   };
 }
 

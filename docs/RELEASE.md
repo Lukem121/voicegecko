@@ -6,7 +6,7 @@
 
 This document outlines the step-by-step process for creating a new release of Voice Gecko.
 
-For details on the desktop updater and forced update policy, see `docs/UPDATER.md`.
+For details on the desktop updater, see `docs/UPDATER.md`.
 
 ## 🚀 Quick Release (Automated)
 
@@ -34,7 +34,7 @@ Before creating a release, the following files must be updated with the new vers
 - [ ] `apps/desktop/package.json` (line 4)
 - [ ] `apps/desktop/src-tauri/Cargo.toml` (line 3)
 - [ ] `apps/desktop/src-tauri/tauri.conf.json` (line 3)
-- [ ] `apps/web/package.json` (line 3) - **Note**: Currently synced at 0.0.8
+- [ ] `apps/web/package.json` (line 3)
 
 ### 2. Automated Version Update (Recommended)
 
@@ -57,16 +57,6 @@ pnpm version:check
 ```bash
 pnpm version:bump 0.0.8
 ```
-
-### 2.5. Forced Update (Only if Breaking)
-
-If this release includes breaking changes that require all users to update:
-
-1. Publish desktop artifacts (GitHub Release) first.
-2. Set `MIN_SUPPORTED_DESKTOP_VERSION` in the web environment to the new desktop version.
-3. Deploy the web app. Older clients will receive HTTP 426 and auto-update on next API call.
-
-To rollback a forced update, lower `MIN_SUPPORTED_DESKTOP_VERSION` and redeploy the web app.
 
 ### 3. Manual Version Update (Legacy)
 
@@ -145,7 +135,6 @@ The release process uses a self-hosted GitHub Actions runner.
 
 - [ ] Verify the release was created on GitHub
 - [ ] Test the installer/updater
-- [ ] If breaking, confirm `MIN_SUPPORTED_DESKTOP_VERSION` is set correctly
 - [ ] Update any deployment documentation if needed
 - [ ] Announce the release (if applicable)
 
@@ -191,3 +180,42 @@ grep -r "0\.0\.7" . --exclude-dir=node_modules --exclude-dir=target --exclude=Ca
 | **Version Bump**   | `pnpm version:bump`  | Interactive version selection and update all 4 files |
 | **Pre-release**    | `pnpm pre-release`   | Run linting, type checking, and build validation     |
 | **Release Helper** | `pnpm release`       | Interactive guided release process                   |
+
+## Local-only cutover
+
+The production website is on Vercel. The hosted PostgreSQL database is the Neon project
+named **voicegecko** (project ID **calm-river-39197308**). The desktop stores
+dictations and dictionary entries in a SQLite file on the user's PC.
+
+### Release and verification order
+
+1. Publish the signed Windows Full and Update installers for a new version. The
+   public releases repository must serve the signed GitHub update manifest
+   before the new site takes production traffic.
+2. Deploy the static Vercel site using the existing domain. Check the home,
+   download and contact pages on the production domain. Check the legacy
+   updater URL from the previous public Windows build and confirm it offers
+   the signed upgrade. See [Desktop updates](UPDATER.md).
+3. On Windows, check a fresh install and an upgrade with network access
+   disabled after model setup. Confirm onboarding, dictation, local history
+   and dictionary work with the previous sign-in setting enabled in the
+   upgrade profile. Check the old backend logs for any remaining traffic
+   before retiring it.
+
+### Luke's final review
+
+- Review any existing Stripe subscriptions and customer records. Decide how
+  to handle ongoing charges, subscriber communications, and any records
+  you want to export or retain. Any remaining billing changes and customer
+  communications are yours to approve and perform.
+- Review the legacy account, billing, privacy and security wording on the
+  site before promoting the static deployment. Confirm the support inbox
+  works for former subscribers and data requests.
+- Once the desktop upgrade is verified and the billing and records review
+  is complete, remove the legacy Vercel backend and related scheduled jobs,
+  disable obsolete Stripe webhooks and OAuth applications, and remove
+  unused credentials from Vercel. Keep the website project, domain and
+  GitHub release signing credentials.
+- Delete the Neon **voicegecko** project once you've confirmed what data you
+  need to keep and that no remaining service uses it. Keep the local
+  desktop SQLite file to preserve existing dictations and dictionary entries.

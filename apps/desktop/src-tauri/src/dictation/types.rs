@@ -186,6 +186,7 @@ pub struct WhisperModelCompareResult {
     pub text: String,
     pub text_snippet: String,
     pub latency_ms: u64,
+    pub cold_ms: Option<u64>,
     pub available: bool,
     pub selected: bool,
 }

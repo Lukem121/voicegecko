@@ -614,107 +614,92 @@ pub fn score_models_on_samples(
     if samples.is_empty() {
         return Err("Audio samples are empty".into());
     }
-    if !is_sidecar_installed() {
-        return Err("WhisperSidecar not installed — restart the app or run optional bootstrap".into());
+    static SCORING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _scoring = SCORING.try_lock().map_err(|_| "A model comparison is already running")?;
+
+    enum Backend {
+        Whisper(PathBuf),
+        Local,
     }
 
-    let catalog =
-        model_manager::list_gpu_whisper_models(app.clone()).map_err(|e| e.to_string())?;
     let selected_id =
-        model_manager::get_gpu_whisper_model_id(app.clone()).map_err(|e| e.to_string())?;
-
-    invalidate_server();
-
-    let ready: Vec<_> = catalog
-        .into_iter()
-        .filter(|entry| {
-            entry.status == ModelStatus::Downloaded
-                && model_manager::model_file_path(app, &entry.id).is_some()
-        })
-        .collect();
-
-    let targets: Vec<_> = if model_ids.is_empty() {
-        ready
-    } else {
-        model_ids
-            .iter()
-            .filter_map(|id| ready.iter().find(|entry| entry.id == *id).cloned())
-            .collect()
-    };
-
-    if targets.is_empty() {
-        return Err(
-            "No downloaded models selected — download a model or tick at least one above".into(),
-        );
+        model_manager::get_gpu_whisper_model_id(app.clone()).map_err(|error| error.to_string())?;
+    let mut targets = Vec::new();
+    if is_sidecar_installed() {
+        let catalog = model_manager::list_gpu_whisper_models(app.clone()).map_err(|error| error.to_string())?;
+        targets.extend(catalog.into_iter().filter_map(|entry| {
+            if entry.status != ModelStatus::Downloaded
+                || (!model_ids.is_empty() && !model_ids.contains(&entry.id)) {
+                return None;
+            }
+            let path = model_manager::model_file_path(app, &entry.id)?;
+            Some((entry.id, entry.name, Backend::Whisper(path)))
+        }));
     }
-
-    stt_log::info_fmt(
-        ENGINE,
-        format!(
-            "Scoring {} Whisper model(s) on {:.1}s clip",
-            targets.len(),
-            samples.len() as f64 / sample_rate as f64
-        ),
-    );
+    targets.extend(super::model_lab::list_comparison_models(app.clone()).into_iter()
+        .filter(|model| model.ready && model_ids.iter().any(|id| id == model.id))
+        .map(|model| (model.id.to_string(), model.name.to_string(), Backend::Local)));
+    if targets.is_empty() {
+        return Err("Select an installed model to compare".into());
+    }
 
     let wav = write_temp_wav(samples, sample_rate)?;
     let total = targets.len();
-    let mut results = Vec::with_capacity(targets.len());
-    let prompt = super::transcription_hint::get_session_hint(app);
-
-    for (index, entry) in targets.into_iter().enumerate() {
+    let mut results = Vec::with_capacity(total);
+    invalidate_server();
+    for (index, (id, name, backend)) in targets.into_iter().enumerate() {
         let _ = app.emit(
             "whisper-accuracy-progress",
             WhisperAccuracyProgress {
                 index: index + 1,
                 total,
-                model_id: entry.id.clone(),
-                model_name: entry.name.clone(),
+                model_id: id.clone(),
+                model_name: name.clone(),
             },
         );
 
-        let Some(model_path) = model_manager::model_file_path(app, &entry.id) else {
-            results.push(WhisperModelCompareResult {
-                model_id: entry.id.clone(),
-                model_name: entry.name.clone(),
-                text: String::new(),
-                text_snippet: "Model file missing".into(),
-                latency_ms: 0,
-                available: false,
-                selected: entry.id == selected_id,
-            });
-            continue;
+        let output = match backend {
+            Backend::Whisper(path) => {
+                let load_and_first = Instant::now();
+                // This comparison uses default prompts for each model.
+                let result = transcribe_via_server(&path, &wav, None).and_then(|_| {
+                    let warm = Instant::now();
+                    let cold_ms = load_and_first.elapsed().as_millis() as u64;
+                    let text = transcribe_via_server(&path, &wav, None)?;
+                    Ok((text, warm.elapsed().as_millis() as u64, cold_ms))
+                });
+                invalidate_server();
+                result
+            }
+            Backend::Local => super::model_lab::score(app, &id, &wav).map(|result| {
+                (result.text, result.latency_ms, result.ready_ms + result.first_inference_ms)
+            }),
         };
-
-        let start = Instant::now();
-        match transcribe_wav_file(&model_path, &wav, prompt.as_deref()) {
-            Ok(text) => {
-                let snippet = summarize_text(&text, 160);
-                results.push(WhisperModelCompareResult {
-                    model_id: entry.id.clone(),
-                    model_name: entry.name.clone(),
-                    text_snippet: snippet,
-                    text: text.clone(),
-                    latency_ms: start.elapsed().as_millis() as u64,
-                    available: true,
-                    selected: entry.id == selected_id,
-                });
-            }
-            Err(err) => {
-                stt_log::error_fmt(ENGINE, &err);
-                results.push(WhisperModelCompareResult {
-                    model_id: entry.id.clone(),
-                    model_name: entry.name.clone(),
-                    text: String::new(),
-                    text_snippet: summarize_text(&err, 160),
-                    latency_ms: start.elapsed().as_millis() as u64,
-                    available: false,
-                    selected: entry.id == selected_id,
-                });
-            }
-        }
+        let selected = id == selected_id;
+        let result = match output {
+            Ok((text, latency_ms, cold_ms)) => WhisperModelCompareResult {
+                model_id: id,
+                model_name: name,
+                text_snippet: summarize_text(&text, 160),
+                text,
+                latency_ms,
+                cold_ms: Some(cold_ms),
+                available: true,
+                selected,
+            },
+            Err(error) => WhisperModelCompareResult {
+                model_id: id,
+                model_name: name,
+                text: String::new(),
+                text_snippet: summarize_text(&error, 160),
+                latency_ms: 0,
+                cold_ms: None,
+                available: false,
+                selected,
+            },
+        };
+        results.push(result);
     }
-
     let _ = fs::remove_file(&wav);
 
     Ok(crate::dictation::types::WhisperModelCompareResponse {

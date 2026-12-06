@@ -1,6 +1,5 @@
 use cpal::traits::{DeviceTrait, StreamTrait};
 use crossbeam_channel::{unbounded, Receiver, Sender};
-use sentry::Level;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -43,10 +42,7 @@ fn run_monitor(app: AppHandle, device: Option<String>, stop_rx: Receiver<Monitor
         Ok(d) => d,
         Err(err_msg) => {
             let _ = app.emit("microphone-test-error", err_msg.clone());
-            sentry::capture_message(
-                &format!("audio:mic_test: device acquisition failed: {err_msg}"),
-                Level::Error,
-            );
+            log::error!("audio:mic_test: device acquisition failed: {err_msg}");
             return;
         }
     };
@@ -66,10 +62,7 @@ fn run_monitor(app: AppHandle, device: Option<String>, stop_rx: Receiver<Monitor
 
     let err_fn = move |err: cpal::StreamError| {
         let _ = app_err.emit("microphone-test-error", err.to_string());
-        sentry::capture_message(
-            &format!("audio:mic_test: stream error: {err}"),
-            Level::Error,
-        );
+        log::error!("audio:mic_test: stream error: {err}");
     };
 
     macro_rules! start_monitor {

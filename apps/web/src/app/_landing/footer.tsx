@@ -7,7 +7,6 @@ import Link from 'next/link';
 import type { IconType } from 'react-icons';
 import { SiDiscord, SiGithub, SiX } from 'react-icons/si';
 import { TbBolt, TbCalendarTime, TbGauge, TbLock } from 'react-icons/tb';
-import { CurrencySelector } from '~/providers/currency';
 import { APP_ROUTES } from '~/utils/app-routes';
 import SectionWrapper from './section-wrapper';
 import LogoOnlyHead from './svgs/logo-only-head';
@@ -25,7 +24,6 @@ const benefits = [
   { text: 'Free & open source', icon: 'calendar' as const },
   { text: '100% local STT', icon: 'bolt' as const },
   { text: 'Private by design', icon: 'lock' as const },
-  { text: 'Optional support', icon: 'speedometer' as const },
 ];
 
 const mobileBenefits = [
@@ -188,9 +186,6 @@ export default function Footer() {
         >
           {/* Left side - Currency and Theme */}
           <div className="flex w-full items-center gap-4 md:w-auto">
-            <div className="flex w-full items-center gap-4 md:w-56">
-              <CurrencySelector />
-            </div>
             <ThemeToggle />
           </div>
 

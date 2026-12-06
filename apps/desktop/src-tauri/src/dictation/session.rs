@@ -72,15 +72,6 @@ impl DictationSessionManager {
         let mode = InteractionMode::from_str_id(&request.mode)
             .ok_or_else(|| format!("Unknown mode: {}", request.mode))?;
 
-        if !crate::speech::whisper_sidecar::is_ready_for_app(&app)
-            && !crate::speech::whisper_sidecar::is_ready()
-        {
-            return Err(
-                "Whisper is still setting up. Open Settings → Speed & accuracy to download a model, then try again."
-                    .into(),
-            );
-        }
-
         let config = ModeConfig::for_mode(mode);
         let engine_id = EngineId::InsanelyFastWhisper;
 
@@ -89,6 +80,16 @@ impl DictationSessionManager {
             .as_deref()
             .and_then(OutputTarget::from_str_id)
             .unwrap_or(config.output_target);
+
+        if output_target != OutputTarget::ScoreOnly
+            && !crate::speech::whisper_sidecar::is_ready_for_app(&app)
+            && !crate::speech::whisper_sidecar::is_ready()
+        {
+            return Err(
+                "Whisper is still setting up. Open Settings → Speed & accuracy to download a model, then try again."
+                    .into(),
+            );
+        }
 
         if let Some(pipeline) = request.audio_pipeline.clone() {
             let audio_state = app.state::<crate::audio::AudioState>();

@@ -4,7 +4,6 @@ import Fuse from 'fuse.js';
 import { useMemo, useState } from 'react';
 
 import { useDebouncedSearch } from '~/hooks/use-debounced-search';
-import analytics from '~/lib/analytics/posthog-analytics';
 
 export type SortBy = 'alphabetical' | 'newest' | 'oldest';
 
@@ -58,12 +57,6 @@ export const useGetDictionary = () => {
 
     const results = fuse.search(search.debouncedSearchTerm);
     const filteredResults = results.map((result) => result.item);
-
-    analytics.track('dictionary_searched', {
-      search_term_length: search.debouncedSearchTerm.length,
-      results_count: filteredResults.length,
-      search_type: 'fuzzy',
-    });
 
     return filteredResults;
   }, [query.data?.entries, search.debouncedSearchTerm]);

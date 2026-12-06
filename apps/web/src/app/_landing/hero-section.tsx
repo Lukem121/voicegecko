@@ -3,10 +3,8 @@
 import { buttonVariants } from '@acme/ui/components/ui/button';
 import { cn } from '@acme/ui/lib/utils';
 import { FaWindows } from 'react-icons/fa';
-import { usePostHog } from '~/hooks/use-posthog';
 // import { APP_ROUTES } from '~/utils/app-routes';
-import { useStartDownload } from '~/hooks/use-start-download';
-import { POSTHOG_SOURCES } from '~/lib/posthog/constants';
+import Link from 'next/link';
 import HeroHeading from './hero-heading';
 import HeroSubheading from './hero-subheading';
 import SectionWrapper from './section-wrapper';
@@ -14,18 +12,7 @@ import Branch1Long from './svgs/branch-1-long';
 import Branch2Long from './svgs/branch-2-long';
 
 export default function HeroSection() {
-  const { trackEvent } = usePostHog();
-  const { startDownload } = useStartDownload();
 
-  const handleHeroCTAClick = () => {
-    trackEvent({
-      event: 'hero_cta_clicked',
-      cta_text: 'Download for Windows',
-      cta_location: 'hero',
-      source: POSTHOG_SOURCES.LANDING_PAGE,
-      timestamp: new Date().toISOString(),
-    });
-  };
 
   return (
     <SectionWrapper className="mt-4 py-0">
@@ -66,24 +53,18 @@ export default function HeroSection() {
         <HeroSubheading className="z-30 mx-auto max-w-[60%]">
           Free and open source. Speech runs 100% locally on your device —
           transcripts and dictionary stay on your computer, never uploaded.
-          Optional Support funds the project.
         </HeroSubheading>
         <div className="z-30 mt-8 flex items-center justify-center">
-          <button
+          <Link
             className={cn(
               buttonVariants({ variant: 'default', size: 'xl' }),
               'gap-2 px-6 text-white'
             )}
-            onClick={() => {
-              handleHeroCTAClick();
-              startDownload({ source: 'landing_page' });
-              // Success page no longer needs query params
-            }}
-            type="button"
+            href="/download"
           >
             <FaWindows aria-hidden className="h-4 w-4" />
             <span>Download for Windows</span>
-          </button>
+          </Link>
         </div>
       </div>
     </SectionWrapper>

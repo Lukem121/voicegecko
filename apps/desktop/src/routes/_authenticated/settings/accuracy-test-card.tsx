@@ -27,6 +27,7 @@ import {
 } from '~/lib/whisper-accuracy';
 import { recordingService } from '~/services/recording.service';
 import {
+  listComparisonModels,
   listWhisperModels,
   scoreWhisperModelsOnLastClip,
 } from '~/services/whisper-models.service';
@@ -51,6 +52,8 @@ type HeardModel = {
   modelName: string;
   latencyMs: number;
   available: boolean;
+  error: string | null;
+  coldMs: number | null;
   heard: string;
 };
 
@@ -103,7 +106,7 @@ const buildScoreRows = (
   const trimmed = expected.trim();
   const rows: ModelScoreRow[] = heard.map((row) => ({
     ...row,
-    result: trimmed ? scoreWhisperAccuracy(trimmed, row.heard) : null,
+    result: trimmed && row.available ? scoreWhisperAccuracy(trimmed, row.heard) : null,
   }));
 
   if (!trimmed) {
@@ -160,10 +163,20 @@ export function AccuracyTestCard() {
     queryKey: ['gpu-whisper-models'],
     queryFn: listWhisperModels,
   });
-  const readyModels = useMemo(
-    () => whisperModels.filter((model) => model.status === 'ready'),
-    [whisperModels]
+  const { data: comparisonModels = [] } = useQuery({
+    queryKey: ['local-comparison-models'],
+    queryFn: listComparisonModels,
+    refetchInterval: 5_000,
+  });
+  const models = useMemo(
+    () => [
+      ...whisperModels.filter((model) => model.status === 'ready')
+        .map((model) => ({ ...model, ready: true })),
+      ...comparisonModels.map((model) => ({ ...model, selected: false })),
+    ],
+    [whisperModels, comparisonModels]
   );
+  const readyModels = useMemo(() => models.filter((model) => model.ready), [models]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const initializedSelection = useRef(false);
   const capturedThisTake = useRef(false);
@@ -194,7 +207,7 @@ export function AccuracyTestCard() {
       index: 1,
       total: ids.length,
       modelId: ids.at(0) ?? '',
-      modelName: 'Whisper',
+      modelName: 'Loading model',
     });
 
     try {
@@ -205,12 +218,14 @@ export function AccuracyTestCard() {
           modelName: row.modelName,
           latencyMs: row.latencyMs,
           available: row.available,
+          error: row.available ? null : row.textSnippet,
+          coldMs: row.coldMs,
           heard: row.text,
         }))
       );
     } catch (error: unknown) {
       toast.error(
-        error instanceof Error ? error.message : 'Could not score models'
+        error instanceof Error || typeof error === 'string' ? String(error) : 'Could not score models'
       );
     } finally {
       setIsScoring(false);
@@ -222,8 +237,11 @@ export function AccuracyTestCard() {
     if (initializedSelection.current || readyModels.length === 0) {
       return;
     }
-    initializedSelection.current = true;
-    setSelectedIds(readyModels.map((model) => model.id));
+    const defaultModel = readyModels.find((model) => model.selected) ?? readyModels[0];
+    if (defaultModel) {
+      initializedSelection.current = true;
+      setSelectedIds([defaultModel.id]);
+    }
   }, [readyModels]);
 
   useEffect(() => {
@@ -387,13 +405,13 @@ export function AccuracyTestCard() {
               </Button>
             </div>
           </div>
-          {readyModels.length === 0 ? (
+          {models.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               Download at least one model above, then come back to test it.
             </p>
           ) : (
             <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2">
-              {readyModels.map((model) => {
+              {models.map((model) => {
                 const checkboxId = `accuracy-model-${model.id}`;
                 const checked = selectedIds.includes(model.id);
                 return (
@@ -403,7 +421,7 @@ export function AccuracyTestCard() {
                   >
                     <Checkbox
                       checked={checked}
-                      disabled={isBusy}
+                      disabled={isBusy || !model.ready}
                       id={checkboxId}
                       onCheckedChange={(value) =>
                         toggleId(model.id, value === true)
@@ -414,7 +432,9 @@ export function AccuracyTestCard() {
                       htmlFor={checkboxId}
                     >
                       {modelDisplayName(model.id, model.name)}
-                      {model.selected ? (
+                      {!model.ready ? (
+                        <span className="ml-2 text-muted-foreground text-xs">Setup required</span>
+                      ) : model.selected ? (
                         <span className="ml-2 text-muted-foreground text-xs">
                           in use
                         </span>
@@ -427,7 +447,7 @@ export function AccuracyTestCard() {
           )}
           <p className="text-muted-foreground text-xs">
             {selectedIds.length} selected · scored one at a time after you
-            stop
+            stop. Warm latency is measured after one warm-up pass.
           </p>
         </div>
 
@@ -533,12 +553,12 @@ export function AccuracyTestCard() {
                   row.result?.accuracyPercent === bestAccuracy ? (
                     <Badge variant="default">Most accurate</Badge>
                   ) : null}
-                  {fastestMs != null && row.latencyMs === fastestMs ? (
+                  {row.available && fastestMs != null && row.latencyMs === fastestMs ? (
                     <Badge variant="secondary">Fastest</Badge>
                   ) : null}
                 </div>
                 <div className="flex flex-wrap gap-4">
-                  {row.result ? (
+                  {row.error ? <p className="text-destructive text-sm">{row.error}</p> : row.result ? (
                     <p
                       className={cn(
                         'font-semibold tabular-nums',
@@ -552,9 +572,12 @@ export function AccuracyTestCard() {
                       Waiting for what you said
                     </p>
                   )}
-                  <p className="text-muted-foreground text-sm tabular-nums">
-                    {formatLatency(row.latencyMs)}
-                  </p>
+                  {row.available ? (
+                    <p className="text-muted-foreground text-sm tabular-nums">
+                      {formatLatency(row.latencyMs)} warm
+                      {row.coldMs != null ? ` · ${formatLatency(row.coldMs)} first run` : ''}
+                    </p>
+                  ) : null}
                   {row.result ? (
                     <p className="text-muted-foreground text-xs">
                       {row.result.substitutions} swapped · {row.result.deletions}{' '}
@@ -562,10 +585,9 @@ export function AccuracyTestCard() {
                     </p>
                   ) : null}
                 </div>
-                <HeardTranscript
-                  alignment={row.result?.alignment ?? null}
-                  heard={row.heard}
-                />
+                {row.available ? (
+                  <HeardTranscript alignment={row.result?.alignment ?? null} heard={row.heard} />
+                ) : null}
               </div>
             ))}
           </div>

@@ -3,7 +3,6 @@
 
 import { log } from '@acme/observability/log';
 import { LazyStore } from '@tauri-apps/plugin-store';
-import { analytics } from '~/lib/analytics/posthog-analytics';
 import {
   CURRENT_SETTINGS_VERSION,
   getTypeSafeMigrationsToRun,
@@ -56,21 +55,6 @@ export class SettingsMigrationManager {
           version: CURRENT_SETTINGS_VERSION,
           timestamp: installationTimestamp,
         };
-
-        // Track app installation for new users
-        try {
-          analytics.track('app_installed', {
-            installation_timestamp: installationTimestamp,
-            first_run: true,
-          });
-
-          log.info(
-            '[Migration] 🎉 New installation detected! Tracked app_installed event'
-          );
-        } catch (error) {
-          log.warn(error, '[Migration] Failed to track installation event:');
-          // Don't fail the migration if analytics tracking fails
-        }
 
         // Save the updated settings with version info
         await store.set('_meta', settings._meta);
@@ -203,21 +187,6 @@ export class SettingsMigrationManager {
         log.info(
           `[Migration] 🎉 Successfully completed all migrations! v${currentVersion} → v${CURRENT_SETTINGS_VERSION}`
         );
-
-        // Track migration completion
-        try {
-          analytics.track('settings_changed', {
-            category: 'general',
-            setting_key: 'version',
-            old_value: currentVersion,
-            new_value: CURRENT_SETTINGS_VERSION,
-          });
-        } catch (analyticsError) {
-          log.warn(
-            analyticsError,
-            '[Migration] Failed to track migration completion:'
-          );
-        }
 
         return {
           success: true,

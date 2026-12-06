@@ -28,8 +28,7 @@ function EngineLabPage() {
       <div>
         <h1 className="font-semibold text-2xl">Speed & accuracy</h1>
         <p className="text-muted-foreground text-sm">
-          Dictation quality is a tradeoff. Pick a profile, speak once, then
-          type what you actually said to see which downloaded model was closest.
+          Record once, enter what you said, and compare installed models on the same audio.
         </p>
         <p className="mt-2 text-sm">
           <span className="text-muted-foreground">Using </span>
@@ -49,6 +48,14 @@ function EngineLabPage() {
       <GpuWhisperModelsCard onRefreshStatus={() => undefined} />
 
       <AccuracyTestCard />
+      <a
+        className="text-sm underline"
+        href="https://github.com/Lukem121/voicegecko/tree/main/apps/desktop/benchmarks"
+        rel="noreferrer"
+        target="_blank"
+      >
+        Windows CUDA model setup and corpus benchmarks
+      </a>
     </div>
   );
 }

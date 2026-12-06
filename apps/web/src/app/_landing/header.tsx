@@ -20,9 +20,6 @@ import { cn } from '@acme/ui/lib/utils';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { SiDiscord, SiGithub } from 'react-icons/si';
-import { usePostHog } from '~/hooks/use-posthog';
-import { authClient } from '~/lib/auth/client';
-import { POSTHOG_SOURCES } from '~/lib/posthog/constants';
 import { APP_ROUTES } from '~/utils/app-routes';
 import Section from '../_components/section';
 import DownloadButton from './download-button';
@@ -31,64 +28,32 @@ import Logo from './svgs/logo';
 type NavLink = {
   href: string;
   label: string;
-  onClick: () => void;
   external?: boolean;
   tooltip?: string;
   icon?: 'github' | 'discord';
-  /** Fixed width so Login ↔ Account doesn't shift the nav */
-  fixedWidth?: boolean;
 };
 
 export default function Header() {
-  const session = authClient.useSession();
   const pathname = usePathname();
   const isHome = pathname === '/';
-  const { trackEvent } = usePostHog();
-
-  const handleNavigationClick = (linkText: string, linkUrl: string) => {
-    trackEvent({
-      event: 'navigation_click',
-      link_text: linkText,
-      link_url: linkUrl,
-      location: 'header',
-      source: POSTHOG_SOURCES.HEADER,
-      timestamp: new Date().toISOString(),
-    });
-  };
 
   const navigationLinks: NavLink[] = [
     {
       href: APP_ROUTES.MARKETING.PRICING,
       label: 'Pricing',
       tooltip: 'ITS FREE',
-      onClick: () =>
-        handleNavigationClick('Pricing', APP_ROUTES.MARKETING.PRICING),
     },
     {
       href: APP_ROUTES.SOCIALS.GITHUB,
       label: 'GitHub',
       external: true,
       icon: 'github',
-      onClick: () =>
-        handleNavigationClick('GitHub', APP_ROUTES.SOCIALS.GITHUB),
     },
     {
       href: APP_ROUTES.SOCIALS.DISCORD,
       label: 'Discord',
       external: true,
       icon: 'discord',
-      onClick: () =>
-        handleNavigationClick('Discord', APP_ROUTES.SOCIALS.DISCORD),
-    },
-    {
-      href: session.data?.user ? APP_ROUTES.APP.USAGE : '/sign-in',
-      label: session.data?.user ? 'Account' : 'Login',
-      fixedWidth: true,
-      onClick: () =>
-        handleNavigationClick(
-          session.data?.user ? 'Account' : 'Login',
-          session.data?.user ? APP_ROUTES.APP.USAGE : '/sign-in'
-        ),
     },
   ];
 
@@ -96,10 +61,7 @@ export default function Header() {
     'inline-flex items-center gap-1.5 font-medium text-foreground/80 text-sm transition-colors hover:text-foreground';
 
   const renderLink = (link: NavLink) => {
-    const className = cn(
-      linkClassName,
-      link.fixedWidth && 'w-[4.5rem] justify-center'
-    );
+    const className = linkClassName;
 
     const content = (
       <>
@@ -118,7 +80,6 @@ export default function Header() {
         <a
           className={className}
           href={link.href}
-          onClick={link.onClick}
           rel="noopener noreferrer"
           target="_blank"
         >
@@ -128,7 +89,7 @@ export default function Header() {
     }
 
     const inner = (
-      <Link className={className} href={link.href} onClick={link.onClick}>
+      <Link className={className} href={link.href}>
         {content}
       </Link>
     );
@@ -234,8 +195,7 @@ export default function Header() {
                           <NavigationMenuLink
                             className="flex items-center gap-1.5 py-1.5"
                             href={link.href}
-                            onClick={link.onClick}
-                            rel="noopener noreferrer"
+                                              rel="noopener noreferrer"
                             target="_blank"
                           >
                             {link.icon === 'github' ? (
@@ -250,8 +210,7 @@ export default function Header() {
                           <NavigationMenuLink
                             className="py-1.5"
                             href={link.href}
-                            onClick={link.onClick}
-                          >
+                                            >
                             {link.label}
                             {link.tooltip ? ' (free)' : null}
                           </NavigationMenuLink>

@@ -21,10 +21,6 @@ const SEMVER_REGEX =
 const RELEASE_DOC_CURRENT_VERSION_LINE = /^## Current Version: .+$/m;
 const RELEASE_DOC_ANY_QUOTED_VERSION = /"0\.0\.\d+"/g;
 
-// Policy update constants
-const POLICY_FILE_PATH = 'apps/web/src/config/desktop-policy.ts';
-const POLICY_MIN_VERSION_REGEX = /MIN_SUPPORTED_DESKTOP_VERSION:\s*'[^']*'/;
-
 const VERSION_FILES = [
   // Application files (primary)
   {
@@ -102,88 +98,8 @@ const VERSION_FILES = [
   },
   // Package files
   {
-    name: 'API package.json',
-    file: 'packages/api/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
-    name: 'Auth package.json',
-    file: 'packages/auth/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
-    name: 'DB package.json',
-    file: 'packages/db/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
-    name: 'Email package.json',
-    file: 'packages/email/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
-    name: 'Notifications package.json',
-    file: 'packages/notifications/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
-    name: 'Payment package.json',
-    file: 'packages/payment/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
-    name: 'Rate Limit package.json',
-    file: 'packages/rate-limit/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
     name: 'UI package.json',
     file: 'packages/ui/package.json',
-    updater: (content, newVersion) => {
-      const pkg = JSON.parse(content);
-      pkg.version = newVersion;
-      return `${JSON.stringify(pkg, null, 2)}\n`;
-    },
-    category: 'package',
-  },
-  {
-    name: 'Validators package.json',
-    file: 'packages/validators/package.json',
     updater: (content, newVersion) => {
       const pkg = JSON.parse(content);
       pkg.version = newVersion;
@@ -362,23 +278,6 @@ function bumpVersion(newVersion) {
   );
 }
 
-function updateDesktopPolicyMinVersion(newVersion) {
-  try {
-    const policyPath = path.join(process.cwd(), POLICY_FILE_PATH);
-    const original = fs.readFileSync(policyPath, 'utf8');
-    const updated = original.replace(
-      POLICY_MIN_VERSION_REGEX,
-      `MIN_SUPPORTED_DESKTOP_VERSION: '${newVersion}'`
-    );
-    fs.writeFileSync(policyPath, updated, 'utf8');
-    out(
-      `\n📝 Updated ${POLICY_FILE_PATH} (MIN_SUPPORTED_DESKTOP_VERSION=${newVersion})`
-    );
-  } catch (error) {
-    out(`\n⚠️  Failed to update ${POLICY_FILE_PATH}: ${error.message}`);
-  }
-}
-
 const rl = readline.createInterface({
   input: process.stdin,
   output: process.stdout,
@@ -503,13 +402,6 @@ async function main() {
 
   bumpVersion(newVersion);
 
-  // Prompt for forced update and update repo-tracked policy if needed
-  const breaking = await question(
-    '\nIs this a breaking release requiring a forced desktop update? (y/N): '
-  );
-  if (breaking.toLowerCase() === 'y') {
-    updateDesktopPolicyMinVersion(newVersion);
-  }
   rl.close();
 }
 

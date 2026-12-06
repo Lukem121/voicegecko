@@ -50,28 +50,10 @@
     ]
   },
   "plugins": {
-    "deep-link": {
-      "mobile": [
-        {
-          "host": "voicegecko.dev",
-          "pathPrefix": [
-            "/login"
-          ]
-        },
-        {
-          "host": "voicegecko.dev"
-        }
-      ],
-      "desktop": {
-        "schemes": [
-          "voicegecko"
-        ]
-      }
-    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUyQTlDMDc3NUNCOTdCRTEKUldUaGU3bGNkOENwNHVleGV3OEhXMTNpTUozaG82S0VSbFVKTnpVeTBkZWRhaGFuazhLL2dxWUkK",
       "endpoints": [
-        "https://www.voicegecko.dev/api/updater/{{target}}/{{current_version}}"
+        "https://github.com/Lukem121/voicegecko-releases/releases/latest/download/latest.json"
       ]
     }
   },

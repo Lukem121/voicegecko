@@ -7,3 +7,4 @@ pub mod spoken_commands;
 pub mod stt_log;
 pub mod transcription_hint;
 pub mod whisper_sidecar;
+pub mod model_lab;

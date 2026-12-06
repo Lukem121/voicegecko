@@ -82,33 +82,6 @@ async function main() {
   // Get the new version after bump
   const newVersion = getCurrentVersion();
 
-  // Ask if breaking and bump MIN_SUPPORTED_DESKTOP_VERSION in policy
-  const breaking = await question(
-    '\nIs this a breaking release requiring a forced desktop update? (y/N): '
-  );
-  if (breaking.toLowerCase() === 'y') {
-    const POLICY_FILE_PATH = path.join(
-      process.cwd(),
-      'apps/web/src/config/desktop-policy.ts'
-    );
-    const POLICY_MIN_VERSION_REGEX = /MIN_SUPPORTED_DESKTOP_VERSION:\s*'[^']*'/;
-    try {
-      const original = fs.readFileSync(POLICY_FILE_PATH, 'utf8');
-      const updated = original.replace(
-        POLICY_MIN_VERSION_REGEX,
-        `MIN_SUPPORTED_DESKTOP_VERSION: '${newVersion}'`
-      );
-      fs.writeFileSync(POLICY_FILE_PATH, updated, 'utf8');
-      process.stdout.write(
-        `\n📝 Updated ${POLICY_FILE_PATH} (MIN_SUPPORTED_DESKTOP_VERSION=${newVersion})\n`
-      );
-    } catch {
-      process.stdout.write(
-        `\n⚠️  Failed to update policy file. Please bump MIN_SUPPORTED_DESKTOP_VERSION manually in ${POLICY_FILE_PATH}.\n`
-      );
-    }
-  }
-
   // Step 4: Git operations
   process.stdout.write(`\n${'='.repeat(50)}\n`);
   process.stdout.write('STEP 3: GIT OPERATIONS\n');

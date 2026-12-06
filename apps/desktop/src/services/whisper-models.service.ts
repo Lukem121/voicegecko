@@ -96,6 +96,7 @@ type BackendWhisperCompareResult = {
   text: string;
   textSnippet: string;
   latencyMs: number;
+  coldMs: number | null;
   available: boolean;
   selected: boolean;
 };
@@ -137,4 +138,10 @@ export async function scoreWhisperModelsOnLastClip(
     { modelIds }
   );
   return response;
+}
+
+export type ComparisonModel = { id: string; name: string; ready: boolean };
+
+export function listComparisonModels(): Promise<ComparisonModel[]> {
+  return invoke('list_comparison_models');
 }

@@ -210,12 +210,6 @@ export function validateV1Settings(
     if (typeof privacy !== 'object' || privacy === null) {
       return false;
     }
-    if (typeof privacy.usageAnalytics !== 'boolean') {
-      return false;
-    }
-    if (typeof privacy.crashReports !== 'boolean') {
-      return false;
-    }
     // airGap is optional for older settings blobs
     if (
       'airGap' in privacy &&

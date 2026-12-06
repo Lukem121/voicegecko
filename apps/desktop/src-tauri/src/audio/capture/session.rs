@@ -1,7 +1,6 @@
 use cpal::traits::{DeviceTrait, StreamTrait};
 use crossbeam_channel::{bounded, unbounded, Receiver, RecvTimeoutError, Sender};
 use ringbuf::traits::{Consumer, Observer};
-use sentry::Level;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -69,7 +68,7 @@ impl CaptureHandle {
 }
 
 fn fail_open(ready_tx: &Sender<Result<(), String>>, msg: String) -> Vec<f32> {
-    sentry::capture_message(&format!("audio:capture: {msg}"), Level::Error);
+    log::error!("audio:capture: {msg}");
     let _ = ready_tx.send(Err(msg));
     Vec::new()
 }
@@ -118,10 +117,7 @@ fn run_capture(
     let app_err = app.clone();
     let err_fn = move |err: cpal::StreamError| {
         let _ = app_err.emit("recording-error", err.to_string());
-        sentry::capture_message(
-            &format!("audio:capture: stream error: {err}"),
-            Level::Error,
-        );
+        log::error!("audio:capture: stream error: {err}");
     };
 
     macro_rules! start_stream {

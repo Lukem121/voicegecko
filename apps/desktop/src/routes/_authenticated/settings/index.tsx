@@ -46,7 +46,6 @@ function SettingsPage() {
     updatePrivacySetting,
     updatePersonalizationSetting,
     updateDictationSetting,
-    updateFeatureSetting,
     playTestSound,
   } = useSettingsStore();
 
@@ -362,41 +361,12 @@ function SettingsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label>Usage analytics</Label>
-                <p className="text-muted-foreground text-sm">
-                  Help improve the app by sharing usage data
-                </p>
-              </div>
-              <Switch
-                checked={settings.privacy.usageAnalytics}
-                onCheckedChange={(checked) =>
-                  updatePrivacySetting('usageAnalytics', checked)
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label>Crash reports</Label>
-                <p className="text-muted-foreground text-sm">
-                  Automatically send crash reports
-                </p>
-              </div>
-              <Switch
-                checked={settings.privacy.crashReports}
-                onCheckedChange={(checked) =>
-                  updatePrivacySetting('crashReports', checked)
-                }
-              />
-            </div>
 
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label>Privacy / air-gap mode</Label>
                 <p className="text-muted-foreground text-sm">
-                  Skip update checks and connectivity probes. Dictations and
+                  Skip automatic update checks. Dictations and
                   dictionary already stay on this device.
                 </p>
               </div>
@@ -418,8 +388,7 @@ function SettingsPage() {
               Speed & accuracy
             </CardTitle>
             <CardDescription>
-              Fast, Recommended, or Best — then read a paragraph to score
-              both
+              Record one clip and compare installed dictation models.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -507,20 +476,6 @@ function SettingsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label>Require sign-in</Label>
-                <p className="text-muted-foreground text-sm">
-                  When off, dictation works without an account
-                </p>
-              </div>
-              <Switch
-                checked={settings.features.requireAuth}
-                onCheckedChange={(checked) =>
-                  updateFeatureSetting('requireAuth', checked)
-                }
-              />
-            </div>
           </CardContent>
         </Card>
 

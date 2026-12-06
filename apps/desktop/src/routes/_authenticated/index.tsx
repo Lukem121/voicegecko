@@ -17,7 +17,6 @@ import {
   TooltipTrigger,
 } from '@acme/ui/components/ui/tooltip';
 import { cn } from '@acme/ui/lib/utils';
-import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import Fuse from 'fuse.js';
 import {
@@ -39,15 +38,6 @@ import { useGetDictations } from '~/features/dictation/use-get-dictations';
 import { useDebouncedSearch } from '~/hooks/use-debounced-search';
 import { recordingService } from '~/services/recording.service';
 import { useEventStore } from '~/stores/event.store';
-import { trpc } from '~/trpc';
-
-// Types
-type UsageStatus = {
-  isUnlimited: boolean;
-  canTranscribe: boolean;
-  wordsUsed: number;
-  wordsLimit: number;
-};
 
 type DictationItem = {
   id: string;
@@ -67,24 +57,6 @@ const getMicButtonIcon = (isTranscribing: boolean, isRecording: boolean) => {
   return <Mic className="h-5 w-5" />;
 };
 
-// Helper function to get tooltip content
-const getTooltipContent = (
-  isAtLimit: boolean,
-  usageStatus: UsageStatus | undefined
-) => {
-  if (isAtLimit) {
-    return <p>Usage limit reached.</p>;
-  }
-  if (usageStatus && !usageStatus.isUnlimited) {
-    return (
-      <p>
-        {usageStatus.wordsUsed.toLocaleString()} /{' '}
-        {usageStatus.wordsLimit.toLocaleString()} words used this week
-      </p>
-    );
-  }
-  return <p>Click to start recording</p>;
-};
 
 // Search bar component
 function SearchBar({
@@ -289,16 +261,12 @@ function RecordingArea({
   isRecording,
   isTranscribing,
   isProcessing,
-  isAtLimit,
-  usageStatus,
   onMicClick,
 }: {
   transcript: string | null;
   isRecording: boolean;
   isTranscribing: boolean;
   isProcessing: boolean;
-  isAtLimit: boolean;
-  usageStatus: UsageStatus | undefined;
   onMicClick: () => Promise<void>;
 }) {
   return (
@@ -318,7 +286,7 @@ function RecordingArea({
                     'absolute top-3 right-3 h-10 w-10 rounded-full',
                     isRecording && 'animate-pulse'
                   )}
-                  disabled={isTranscribing || isProcessing || isAtLimit}
+                  disabled={isTranscribing || isProcessing}
                   onClick={onMicClick}
                   size="icon"
                   variant={isRecording ? 'destructive' : 'secondary'}
@@ -327,7 +295,7 @@ function RecordingArea({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                {getTooltipContent(isAtLimit, usageStatus)}
+                Click to start dictating
               </TooltipContent>
             </Tooltip>
           </div>
@@ -358,12 +326,6 @@ function RecordingPage() {
   const isRecording = useEventStore((state) => state.isRecording());
   const isTranscribing = useEventStore((state) => state.isTranscribing());
 
-  // Fetch usage status
-  const { data: usageStatus } = useQuery(trpc.usage.getStatus.queryOptions());
-
-  const isAtLimit = Boolean(
-    usageStatus && !usageStatus.isUnlimited && !usageStatus.canTranscribe
-  );
 
   // Flatten all dictations for search
   const allDictations = dictations.flatMap((section) => section.items);
@@ -473,13 +435,11 @@ function RecordingPage() {
           <h1 className="font-bold text-2xl tracking-tight">Record</h1>
         </div>
         <RecordingArea
-          isAtLimit={isAtLimit}
           isProcessing={isProcessing}
           isRecording={isRecording}
           isTranscribing={isTranscribing}
           onMicClick={handleMicClick}
           transcript={transcript}
-          usageStatus={usageStatus}
         />
 
         {/* Recents Section */}

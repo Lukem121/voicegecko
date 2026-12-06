@@ -13,7 +13,6 @@ import { performanceTracker } from '~/lib/performance-tracker';
 import { dictionaryService } from '~/services/dictionary.service';
 import { useEventStore } from '~/stores/event.store';
 import { useSettingsStore } from '~/stores/settings.store';
-import { queryClient, trpc, trpcClient } from '~/trpc';
 
 const DEVICE_UNAVAILABLE_PATTERN =
   /not found|no default.*(audio|input) device|no default input device|no longer available|unplugged/i;
@@ -188,11 +187,6 @@ export class RecordingService {
     }
 
     try {
-      // v2: dictation works offline — usage checks are advisory only
-      if (options.isKeyboardShortcut) {
-        this.performAsyncUsageCheck();
-      }
-
       void dictionaryService.getDictionaryPrompt().catch(() => undefined);
 
       const { settings } = useSettingsStore.getState();
@@ -420,22 +414,6 @@ export class RecordingService {
     return settings.audio.notificationTiming === 'start_stop';
   }
 
-  /**
-   * Perform async usage check in background (non-blocking)
-   * This runs in parallel with recording startup to check usage limits
-   */
-  private async performAsyncUsageCheck(): Promise<void> {
-    try {
-      const usageStatus = await trpcClient.usage.getStatus.query();
-
-      // Update the query cache with fresh data
-      const usageQueryKey = trpc.usage.getStatus.queryKey();
-      queryClient.setQueryData(usageQueryKey, usageStatus);
-    } catch (error) {
-      log.warn(error, '[RecordingService] Async usage check failed:');
-      // Don't throw - this is a background operation
-    }
-  }
 
   /**
    * Reset all flags (useful for cleanup)
