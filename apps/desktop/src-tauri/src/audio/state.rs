@@ -82,7 +82,7 @@ impl AudioState {
 
     pub fn cancel_capture(&self) {
         if let Some(handle) = self.capture.lock().take() {
-            let _ = handle.stop();
+            handle.cancel();
         }
         self.last_pcm.lock().take();
     }

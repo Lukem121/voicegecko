@@ -47,13 +47,14 @@ fn frame_rms(samples: &[f32]) -> f32 {
     (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
 }
 
-/// Trim leading silence and only strip long trailing dead air (never cut quiet syllables).
+/// Trim leading silence and use a lower threshold to protect quiet endings.
 fn trim_silence(samples: Vec<f32>) -> Vec<f32> {
     const FRAME_MS: u32 = 20;
     const PRE_ROLL_MS: u32 = 400;
     const POST_ROLL_MS: u32 = 400;
     const MIN_SPEECH_MS: u32 = 300;
     const MIN_THRESHOLD: f32 = 0.008;
+    const TAIL_SILENCE_THRESHOLD: f32 = 0.001;
     const MAX_THRESHOLD: f32 = 0.03;
     const THRESHOLD_RATIO: f32 = 0.08;
     /// Only remove trailing audio when this much continuous silence is at the end.
@@ -78,44 +79,23 @@ fn trim_silence(samples: Vec<f32>) -> Vec<f32> {
     let Some(first) = frame_energies.iter().position(|&energy| energy >= threshold) else {
         return samples;
     };
-    let Some(last) = frame_energies.iter().rposition(|&energy| energy >= threshold) else {
-        return samples;
-    };
-
-    // Include quiet trailing syllables that sit below the main threshold.
-    let mut extended_last = last;
-    while extended_last + 1 < frame_energies.len()
-        && frame_energies[extended_last + 1] >= MIN_THRESHOLD
-    {
-        extended_last += 1;
-    }
-
     let pre_roll = (TARGET_SAMPLE_RATE as usize * PRE_ROLL_MS as usize) / 1000;
     let post_roll = (TARGET_SAMPLE_RATE as usize * POST_ROLL_MS as usize) / 1000;
     let min_speech_samples = (TARGET_SAMPLE_RATE as usize * MIN_SPEECH_MS as usize) / 1000;
-    let tail_silence_frames = (TRIM_TAIL_SILENCE_MS / FRAME_MS) as usize;
+    let tail_silence_frames = TRIM_TAIL_SILENCE_MS.div_ceil(FRAME_MS) as usize;
 
     let start = (first * frame_size).saturating_sub(pre_roll);
-    let min_end = ((extended_last + 1) * frame_size + post_roll).min(samples.len());
-
-    let mut end = samples.len();
-    if frame_energies.len() >= tail_silence_frames {
-        let mut silent_tail_frames = 0usize;
-        for &energy in frame_energies.iter().rev() {
-            if energy < MIN_THRESHOLD {
-                silent_tail_frames += 1;
-            } else {
-                break;
-            }
-        }
-
-        if silent_tail_frames >= tail_silence_frames {
-            let speech_end_frame = frame_energies.len().saturating_sub(silent_tail_frames);
-            end = (speech_end_frame * frame_size + post_roll).min(samples.len());
-        }
-    }
-
-    end = end.max(min_end);
+    let silent_tail_frames = frame_energies
+        .iter()
+        .rev()
+        .take_while(|&&energy| energy < TAIL_SILENCE_THRESHOLD)
+        .count();
+    let end = if silent_tail_frames >= tail_silence_frames {
+        let last_audible_end = (frame_energies.len() - silent_tail_frames) * frame_size;
+        (last_audible_end + post_roll).min(samples.len())
+    } else {
+        samples.len()
+    };
 
     if end <= start || end - start < min_speech_samples {
         return samples;
@@ -347,6 +327,21 @@ mod tests {
             trimmed.len() >= loud_len + quiet_len,
             "quiet trailing syllable should be kept"
         );
+    }
+
+    #[test]
+    fn trim_silence_keeps_a_very_quiet_ending_after_a_pause() {
+        let sample_rate = TARGET_SAMPLE_RATE as usize;
+        let mut samples = vec![0.12; sample_rate / 2];
+        samples.extend(vec![0.0; sample_rate / 2]);
+        samples.extend(vec![0.003; sample_rate / 8]);
+        let voiced_end = samples.len();
+        samples.extend(vec![0.0; sample_rate]);
+        let full_len = samples.len();
+
+        let trimmed = trim_silence(samples);
+        assert_eq!(trimmed.get(voiced_end - 1), Some(&0.003));
+        assert!(trimmed.len() < full_len);
     }
 
     #[test]

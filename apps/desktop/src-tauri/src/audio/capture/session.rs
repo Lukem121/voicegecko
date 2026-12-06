@@ -13,11 +13,12 @@ use crate::audio::devices::resolve_input_device;
 use crate::audio::hub::StreamingAudioHub;
 use crate::audio::pipeline::MonoResampler;
 
-const POST_ROLL_MS: u64 = 400;
+const POST_ROLL: Duration = Duration::from_millis(550);
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum CaptureCommand {
     Stop,
+    Cancel,
 }
 
 pub struct CaptureHandle {
@@ -45,7 +46,7 @@ impl CaptureHandle {
                 Err(msg)
             }
             Err(RecvTimeoutError::Timeout) => {
-                let _ = stop_tx.send(CaptureCommand::Stop);
+                let _ = stop_tx.send(CaptureCommand::Cancel);
                 let _ = thread.join();
                 Err("Timed out opening microphone".to_string())
             }
@@ -57,8 +58,16 @@ impl CaptureHandle {
     }
 
     pub fn stop(self) -> Result<Vec<f32>, String> {
+        self.finish(CaptureCommand::Stop)
+    }
+
+    pub fn cancel(self) {
+        let _ = self.finish(CaptureCommand::Cancel);
+    }
+
+    fn finish(self, command: CaptureCommand) -> Result<Vec<f32>, String> {
         self.stop_tx
-            .send(CaptureCommand::Stop)
+            .send(command)
             .map_err(|e| format!("Failed to signal capture stop: {e}"))?;
 
         self.thread
@@ -155,11 +164,8 @@ fn run_capture(
 
             let _ = ready_tx.send(Ok(()));
 
-            match stop_rx.recv() {
-                Ok(CaptureCommand::Stop) => {
-                    thread::sleep(Duration::from_millis(POST_ROLL_MS));
-                }
-                Err(_) => {}
+            if matches!(stop_rx.recv(), Ok(CaptureCommand::Stop)) {
+                thread::sleep(POST_ROLL);
             }
 
             drop(stream);
