@@ -187,6 +187,7 @@ export class RecordingService {
           },
         },
       });
+      useEventStore.getState().setRecordingError(description);
       return;
     }
 
@@ -258,6 +259,7 @@ export class RecordingService {
           throw error;
         }
         log.warn('Failed to start dictation session:', error);
+        useEventStore.getState().setRecordingError(message);
         toast.error('Could not start dictation', { description: message });
         return;
       }
@@ -312,10 +314,6 @@ export class RecordingService {
       // Mark when recording is complete - dictation already started internally
       performanceTracker.markPhase('recordingStopTime');
 
-      if (options.playEndSound ?? this.shouldPlayEndSound()) {
-        await this.playNotificationSound('End');
-      }
-
       // Unmute system audio if it was muted
       const { settings } = useSettingsStore.getState();
       if (settings.audio.muteSystemAudio) {
@@ -325,6 +323,10 @@ export class RecordingService {
           log.warn('Failed to unmute system audio:', error);
           // Don't fail dictation if unmuting fails
         }
+      }
+
+      if (options.playEndSound ?? this.shouldPlayEndSound()) {
+        void this.playNotificationSound('End');
       }
 
       // OPTIMIZATION: Skip frontend dictation call - it's already happening internally in Rust
@@ -338,7 +340,9 @@ export class RecordingService {
       if (useSettingsStore.getState().settings.audio.muteSystemAudio) {
         await invoke('unmute_system_audio').catch(() => undefined);
       }
-      useEventStore.getState().setRecordingStatus('idle');
+      const eventStore = useEventStore.getState();
+      eventStore.resetDictationState();
+      eventStore.setRecordingError(error instanceof Error ? error.message : String(error));
       throw error;
     }
   }

@@ -192,6 +192,7 @@ impl DictationSessionManager {
         *self.last_clip.lock() = Some(Arc::clone(&audio_data));
 
         if output_target == OutputTarget::ScoreOnly {
+            self.finish_session(&app, &session_id);
             self.emit(
                 &app,
                 DictationEvent::SessionComplete {
@@ -200,8 +201,6 @@ impl DictationSessionManager {
                 },
             );
             self.emit_phase(&app, &session_id, SessionPhase::Done);
-            *self.active.lock() = None;
-            crate::speech::transcription_hint::clear_session(&app);
             return Ok(());
         }
 
@@ -221,6 +220,7 @@ impl DictationSessionManager {
                 )
                 .await
             {
+                manager.finish_session(&app_clone, &sid);
                 manager.emit(
                     &app_clone,
                     DictationEvent::SessionError {
@@ -229,7 +229,6 @@ impl DictationSessionManager {
                         recoverable: true,
                     },
                 );
-                *manager.active.lock() = None;
             }
         });
 
@@ -282,7 +281,10 @@ impl DictationSessionManager {
             ),
         );
 
-        let mut raw_text = result.text.clone();
+        if result.text.trim().is_empty() {
+            return Err("No speech was detected. Check your microphone and try again.".into());
+        }
+        let mut raw_text = result.text;
 
         if let Some(action) = spoken_commands::match_spoken_command(&raw_text) {
             if action == "undo_last_dictation" {
@@ -363,6 +365,11 @@ impl DictationSessionManager {
             );
         }
 
+        if output_target != OutputTarget::BoxConfirmPaste {
+            self.finish_session(&app, &session_id);
+        } else if let Some(session) = self.active.lock().as_mut() {
+            session.is_recording = false;
+        }
         self.emit(
             &app,
             DictationEvent::SessionComplete {
@@ -371,13 +378,15 @@ impl DictationSessionManager {
             },
         );
         self.emit_phase(&app, &session_id, SessionPhase::Done);
-        if output_target != OutputTarget::BoxConfirmPaste {
-            *self.active.lock() = None;
-            crate::speech::transcription_hint::clear_session(&app);
-        } else if let Some(session) = self.active.lock().as_mut() {
-            session.is_recording = false;
-        }
         Ok(())
+    }
+
+    fn finish_session(&self, app: &AppHandle, session_id: &str) {
+        let mut active = self.active.lock();
+        if active.as_ref().is_some_and(|session| session.session_id == session_id) {
+            crate::speech::transcription_hint::clear_session(app);
+            *active = None;
+        }
     }
 
     pub async fn confirm_dictation_paste(
@@ -498,7 +507,12 @@ impl DictationSessionManager {
 
         let pasted = match target {
             OutputTarget::PasteOnly | OutputTarget::BoxThenPaste => {
-                clipboard::copy_and_paste_from_main_window(app, text).await?
+                if app.get_webview_window("main").is_some_and(|window| window.is_focused().unwrap_or(false)) {
+                    clipboard::copy_to_clipboard(app, text).await?;
+                    false
+                } else {
+                    clipboard::copy_and_paste_from_main_window(app, text).await?
+                }
             }
             OutputTarget::BoxConfirmPaste | OutputTarget::BoxOnly => {
                 clipboard::copy_to_clipboard(app, text).await?;

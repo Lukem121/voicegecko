@@ -111,7 +111,7 @@ pub fn stop_recording(
         "capture stopped"
     );
 
-    DictationOrchestrator::finish_capture(app, pcm);
+    DictationOrchestrator::finish_capture(app, pcm)?;
 
     Ok(stop_meta)
 }
