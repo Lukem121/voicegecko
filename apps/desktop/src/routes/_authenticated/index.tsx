@@ -342,10 +342,10 @@ function RecordingPage() {
   const search = useDebouncedSearch({ delay: 300 });
   const queryClient = useQueryClient();
   const { data: speechTools } = useQuery({ queryKey: speechToolsKey, queryFn: getSpeechTools });
-  const previewPreference = useMutation({
-    mutationFn: (enabled: boolean) => {
+  const speechPreference = useMutation({
+    mutationFn: (change: { livePreview?: boolean; fastFinish?: boolean }) => {
       if (!speechTools) throw new Error('Speech settings are unavailable.');
-      return saveSpeechPreferences({ ...speechTools.preferences, livePreview: enabled });
+      return saveSpeechPreferences({ ...speechTools.preferences, ...change });
     },
     onSuccess: (preferences) => queryClient.setQueryData<SpeechTools>(speechToolsKey, (current) => current ? { ...current, preferences } : current),
   });
@@ -360,7 +360,10 @@ function RecordingPage() {
   const isTranscribing = useEventStore((state) => state.isTranscribing());
   const partialText = useDictationStore((state) => state.partialText);
   const liveError = useDictationStore((state) => state.livePreviewError);
+  const lastEngineId = useDictationStore((state) => state.lastEngineId);
   const showLivePreview = Boolean(speechTools?.liveReady && speechTools.preferences.livePreview);
+  const fastFinish = Boolean(speechTools?.liveReady && speechTools.preferences.fastFinish);
+  const speechPreferenceDisabled = isRecording || isTranscribing || isProcessing || speechPreference.isPending;
 
 
   // Flatten all dictations for search
@@ -474,11 +477,22 @@ function RecordingPage() {
               <div className="flex items-center gap-2">
                 <Switch
                   checked={showLivePreview}
-                  disabled={isRecording || isTranscribing || isProcessing || previewPreference.isPending}
+                  disabled={speechPreferenceDisabled}
                   id="record-live-preview"
-                  onCheckedChange={(enabled) => previewPreference.mutate(enabled)}
+                  onCheckedChange={(livePreview) => speechPreference.mutate({ livePreview })}
                 />
                 <Label htmlFor="record-live-preview">Live text</Label>
+              </div>
+            ) : null}
+            {speechTools?.liveReady ? (
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={fastFinish}
+                  disabled={speechPreferenceDisabled}
+                  id="record-fast-finish"
+                  onCheckedChange={(enabled) => speechPreference.mutate({ fastFinish: enabled })}
+                />
+                <Label htmlFor="record-fast-finish">Fast Finish</Label>
               </div>
             ) : null}
             <Button asChild size="sm" variant="outline">
@@ -487,7 +501,7 @@ function RecordingPage() {
           </div>
         </div>
         <RecordingArea
-          error={recordingError ?? dictationError ?? (previewPreference.isError ? String(previewPreference.error) : null)}
+          error={recordingError ?? dictationError ?? (speechPreference.isError ? String(speechPreference.error) : null)}
           isProcessing={isProcessing}
           isRecording={isRecording}
           isTranscribing={isTranscribing}
@@ -496,6 +510,13 @@ function RecordingPage() {
           showLivePreview={showLivePreview}
           transcript={isRecording ? partialText : transcript}
         />
+        {fastFinish ? (
+          <p className="text-muted-foreground text-sm" role="status">
+            {dictationStatus === 'complete' && transcript
+              ? lastEngineId === 'nemotron_streaming' ? 'Finished with Fast Finish.' : 'Finished with your selected dictation model.'
+              : 'Fast Finish uses the local streaming model when it can finish the full recording.'}
+          </p>
+        ) : null}
 
         {/* Recents Section */}
         <div className="space-y-4">

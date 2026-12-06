@@ -12,6 +12,7 @@ export type SpeechPreferences = {
   style: SpeechStyle;
   useDictionary: boolean;
   livePreview: boolean;
+  fastFinish: boolean;
 };
 
 export type SpeechLanguage = { code: string; name: string };

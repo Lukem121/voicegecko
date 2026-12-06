@@ -26,6 +26,8 @@ const MODEL_SHA256: &str = "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b251
 const MODEL_URL: &str = "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/ea30d66debe3740a08b573244286791d423d6b3e/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
 const DELTA: &str = "conversation.item.input_audio_transcription.delta";
 const COMPLETED: &str = "conversation.item.input_audio_transcription.completed";
+const COMMITTED: &str = "input_audio_buffer.committed";
+const FINALIZE_TIMEOUT: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub struct LivePreview(Mutex<Option<Server>>);
@@ -39,14 +41,31 @@ impl LivePreview {
 }
 
 pub struct LiveSession {
-    hub: Arc<StreamingAudioHub>,
     // Dropping the sender stops a recording's connection, including while the runtime starts.
     _stop: oneshot::Sender<()>,
+    finish: Option<oneshot::Sender<FinishRequest>>,
 }
 
-impl Drop for LiveSession {
-    fn drop(&mut self) {
-        self.hub.disable();
+struct FinishRequest {
+    captured_samples: usize,
+    result: oneshot::Sender<Result<String, String>>,
+}
+
+impl LiveSession {
+    pub async fn finish(mut self, captured_samples: usize) -> Result<String, String> {
+        let (result, response) = oneshot::channel();
+        self.finish
+            .take()
+            .ok_or("Fast Finish is unavailable.")?
+            .send(FinishRequest {
+                captured_samples,
+                result,
+            })
+            .map_err(|_| "The live speech engine disconnected before Stop.")?;
+        time::timeout(FINALIZE_TIMEOUT, response)
+            .await
+            .map_err(|_| "The live speech engine did not finalize in time.")?
+            .map_err(|_| "The live speech engine did not return a final transcript.")?
     }
 }
 
@@ -131,21 +150,21 @@ pub async fn download_live_preview_model(app: AppHandle) -> Result<(), String> {
     result
 }
 
-pub fn begin(app: &AppHandle, session_id: String) -> Option<LiveSession> {
+pub fn begin(app: &AppHandle, session_id: String, show_preview: bool) -> Option<LiveSession> {
     if !available(app) {
         return None;
     }
     let hub = app.state::<Arc<StreamingAudioHub>>().inner().clone();
     hub.enable();
     let (stop, mut stopped) = oneshot::channel();
-    let audio = hub.clone();
+    let (finish, finish_request) = oneshot::channel();
     let app = app.clone();
     let language = speech_tools::settings(&app).language;
     tauri::async_runtime::spawn(async move {
         let result = tokio::select! {
             biased;
             _ = &mut stopped => return,
-            result = stream(&app, &session_id, &language, audio) => result,
+            result = stream(&app, &session_id, &language, hub, show_preview, finish_request) => result,
         };
         if let Err(error) = result {
             let _ = app.emit(
@@ -157,7 +176,10 @@ pub fn begin(app: &AppHandle, session_id: String) -> Option<LiveSession> {
             );
         }
     });
-    Some(LiveSession { hub, _stop: stop })
+    Some(LiveSession {
+        _stop: stop,
+        finish: Some(finish),
+    })
 }
 
 struct Server {
@@ -167,9 +189,8 @@ struct Server {
 }
 
 impl Server {
-    async fn start(app: &AppHandle) -> Result<Self, String> {
-        let root = model_lab::model_root(app)?;
-        let runtime = model_lab::nemo_executable(&root);
+    async fn start(root: &std::path::Path) -> Result<Self, String> {
+        let runtime = model_lab::nemo_executable(root);
         let port = TcpListener::bind(("127.0.0.1", 0))
             .and_then(|socket| socket.local_addr())
             .map_err(|error| error.to_string())?
@@ -252,6 +273,8 @@ async fn stream(
     session_id: &str,
     language: &str,
     audio: Arc<StreamingAudioHub>,
+    show_preview: bool,
+    finish: oneshot::Receiver<FinishRequest>,
 ) -> Result<(), String> {
     let (port, token) = {
         let manager = app.state::<LivePreview>();
@@ -263,14 +286,42 @@ async fn stream(
             server.take();
         }
         if server.is_none() {
-            *server = Some(Server::start(app).await?);
+            *server = Some(Server::start(&model_lab::model_root(app)?).await?);
         }
         let server = server
             .as_ref()
             .ok_or("The live speech engine did not start.")?;
         (server.port, server.token.clone())
     };
+    let preview = |text| {
+        let _ = app.emit(
+            DictationEvent::event_name(),
+            DictationEvent::PartialTranscript {
+                session_id: session_id.into(),
+                text,
+                is_final: false,
+            },
+        );
+    };
+    stream_audio(
+        port,
+        &token,
+        language,
+        audio,
+        show_preview.then_some(preview),
+        finish,
+    )
+    .await
+}
 
+async fn stream_audio(
+    port: u16,
+    token: &str,
+    language: &str,
+    audio: Arc<StreamingAudioHub>,
+    preview: Option<impl Fn(String)>,
+    mut finish: oneshot::Receiver<FinishRequest>,
+) -> Result<(), String> {
     let mut request = format!("ws://127.0.0.1:{port}/v1/audio/transcriptions/realtime")
         .into_client_request()
         .map_err(|error| error.to_string())?;
@@ -293,16 +344,23 @@ async fn stream(
     let mut cursor = 0;
     let mut utterance = String::new();
     let mut committed = String::new();
+    let mut pending = None;
 
     loop {
         tokio::select! {
-            _ = capture_interval.tick() => {
-                let (samples, next) = audio.read_since(cursor);
-                cursor = next;
-                if !samples.is_empty() {
-                    let pcm = samples.iter().flat_map(|sample| ((sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).to_le_bytes()).collect::<Vec<_>>();
-                    socket.send(Message::Binary(pcm.into())).await.map_err(|error| error.to_string())?;
+            _ = capture_interval.tick(), if pending.is_none() => {
+                flush_audio(&audio, &mut cursor, &mut socket).await?;
+            }
+            request = &mut finish, if pending.is_none() => {
+                let Ok(request) = request else { return Ok(()); };
+                flush_audio(&audio, &mut cursor, &mut socket).await?;
+                if cursor != request.captured_samples as u64 {
+                    let _ = request.result.send(Err("The live engine did not receive the full recording.".into()));
+                    return Ok(());
                 }
+                socket.send(Message::Text(json!({"type": "input_audio_buffer.commit"}).to_string().into()))
+                    .await.map_err(|error| error.to_string())?;
+                pending = Some(request.result);
             }
             event = socket.next() => {
                 let message = event.ok_or("The live speech engine disconnected.")?.map_err(|error| error.to_string())?;
@@ -319,25 +377,136 @@ async fn stream(
                         if !final_text.is_empty() {
                             if !committed.is_empty() { committed.push(' '); }
                             committed.push_str(final_text);
-                            if let Some((start, _)) = committed.char_indices().rev().nth(1600) {
-                                committed.drain(..start);
-                            }
                         }
                         utterance.clear();
+                    }
+                    COMMITTED => {
+                        if let Some(result) = pending.take() {
+                            let text = if utterance.is_empty() && !committed.is_empty() {
+                                Ok(committed)
+                            } else {
+                                Err("The live engine did not confirm a complete transcript.".into())
+                            };
+                            let _ = result.send(text);
+                            return Ok(());
+                        }
+                        continue;
                     }
                     "error" => return Err("The live speech engine could not transcribe this recording.".into()),
                     _ => continue,
                 }
-                let text = if committed.is_empty() || utterance.is_empty() {
-                    format!("{committed}{utterance}")
-                } else {
-                    format!("{committed} {utterance}")
-                };
-                let visible = text.char_indices().rev().nth(1000).map_or(text.as_str(), |(start, _)| &text[start..]);
-                let _ = app.emit(DictationEvent::event_name(), DictationEvent::PartialTranscript {
-                    session_id: session_id.into(), text: visible.to_owned(), is_final: false,
-                });
+                if let Some(preview) = &preview {
+                    let committed_tail = preview_tail(&committed);
+                    let utterance_tail = preview_tail(&utterance);
+                    let visible = format!("{committed_tail} {utterance_tail}");
+                    preview(preview_tail(visible.trim()).to_owned());
+                }
             }
         }
     }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires the installed streaming model and a 16 kHz mono PCM16 speech fixture"]
+    async fn commits_the_last_samples_and_returns_the_confirmed_transcript() {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("VOICEGECKO_TEST_MODEL_ROOT").unwrap());
+        let wav = std::env::var_os("VOICEGECKO_TEST_SPEECH_WAV").unwrap();
+        let mut wav = hound::WavReader::open(wav).unwrap();
+        assert_eq!(wav.spec().sample_rate, TARGET_SAMPLE_RATE);
+        assert_eq!(wav.spec().channels, 1);
+        let samples: Vec<f32> = wav
+            .samples::<i16>()
+            .map(|s| s.unwrap() as f32 / 32768.0)
+            .collect();
+        let server = Server::start(&root)
+            .await
+            .expect("start local streaming server");
+        let hub = Arc::new(StreamingAudioHub::new());
+        hub.enable();
+        let (finish, requested) = oneshot::channel();
+        let audio = hub.clone();
+        let worker = tokio::spawn(async move {
+            stream_audio(
+                server.port,
+                &server.token,
+                "en",
+                audio,
+                None::<fn(String)>,
+                requested,
+            )
+            .await
+        });
+        for chunk in samples.chunks(1920) {
+            hub.push_resampled_mono(chunk);
+            let duration = Duration::from_secs_f64(chunk.len() as f64 / TARGET_SAMPLE_RATE as f64);
+            time::sleep(duration).await;
+        }
+        hub.disable();
+        let stopped_at = std::time::Instant::now();
+        let (result, reply) = oneshot::channel();
+        assert!(finish
+            .send(FinishRequest {
+                captured_samples: samples.len(),
+                result
+            })
+            .is_ok());
+        let text = time::timeout(FINALIZE_TIMEOUT, reply)
+            .await
+            .expect("finalize before fallback")
+            .expect("receive final transcript")
+            .expect("complete recording received");
+        let words = text.split_whitespace().count();
+        let seconds = samples.len() as f64 / TARGET_SAMPLE_RATE as f64;
+        assert!(
+            text.to_ascii_lowercase()
+                .trim_end_matches(['.', '!', '?'])
+                .ends_with("gospel"),
+            "missing final word"
+        );
+        assert!(
+            words > seconds as usize * 2,
+            "only {words} words for {seconds:.1} seconds"
+        );
+        eprintln!(
+            "Streaming model finalized {seconds:.1} seconds and {words} words in {} ms",
+            stopped_at.elapsed().as_millis()
+        );
+        worker.await.unwrap().unwrap();
+    }
+}
+
+fn preview_tail(text: &str) -> &str {
+    text.char_indices()
+        .rev()
+        .nth(999)
+        .map_or(text, |(start, _)| &text[start..])
+}
+
+async fn flush_audio(
+    audio: &StreamingAudioHub,
+    cursor: &mut u64,
+    socket: &mut (impl futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error>
+              + Unpin),
+) -> Result<(), String> {
+    let (samples, next) = audio.read_since(*cursor);
+    if next.saturating_sub(*cursor) != samples.len() as u64 {
+        return Err("The live engine fell behind the recording.".into());
+    }
+    *cursor = next;
+    for chunk in samples.chunks(3840) {
+        let pcm = chunk
+            .iter()
+            .flat_map(|sample| ((sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).to_le_bytes())
+            .collect::<Vec<_>>();
+        socket
+            .send(Message::Binary(pcm.into()))
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }

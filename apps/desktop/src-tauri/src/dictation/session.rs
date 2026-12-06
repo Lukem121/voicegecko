@@ -1,3 +1,4 @@
+use crate::audio::AudioData;
 use crate::dictation::config::ModeConfig;
 use crate::dictation::registry::EngineRegistry;
 use crate::dictation::types::{
@@ -7,7 +8,6 @@ use crate::dictation::types::{
 use crate::inject::{clipboard, undo};
 use crate::intent::profiles;
 use crate::speech::{live_preview, nemotron, speech_tools, spoken_commands};
-use crate::audio::AudioData;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::sync::Arc;
@@ -38,6 +38,7 @@ struct ActiveSession {
     phase: SessionPhase,
     is_recording: bool,
     preview: Option<live_preview::LiveSession>,
+    fast_finish: bool,
 }
 
 impl DictationSessionManager {
@@ -81,8 +82,10 @@ impl DictationSessionManager {
 
         if output_target != OutputTarget::ScoreOnly {
             match engine_id {
-                EngineId::InsanelyFastWhisper if !crate::speech::whisper_sidecar::is_ready_for_app(&app)
-                    && !crate::speech::whisper_sidecar::is_ready() => {
+                EngineId::InsanelyFastWhisper
+                    if !crate::speech::whisper_sidecar::is_ready_for_app(&app)
+                        && !crate::speech::whisper_sidecar::is_ready() =>
+                {
                     return Err("Whisper is still setting up. Open Settings → Speed & accuracy to download a model, then try again.".into());
                 }
                 EngineId::NemotronNvfp4 => {
@@ -99,11 +102,12 @@ impl DictationSessionManager {
             audio_state.set_pipeline_config(pipeline);
         }
 
-        let dictionary = crate::dictation::dictionary_cache::get_cached_prompt(&app).or_else(|| {
-            crate::db::open_db(&app)
-                .ok()
-                .and_then(|conn| crate::db::get_dictionary_prompt(&conn).ok().flatten())
-        });
+        let dictionary =
+            crate::dictation::dictionary_cache::get_cached_prompt(&app).or_else(|| {
+                crate::db::open_db(&app)
+                    .ok()
+                    .and_then(|conn| crate::db::get_dictionary_prompt(&conn).ok().flatten())
+            });
         crate::speech::transcription_hint::prepare_session(
             &app,
             request.dev_context.as_deref(),
@@ -118,10 +122,14 @@ impl DictationSessionManager {
             if guard.is_some() {
                 return Err("Session already active".into());
             }
-            let show_preview = request.show_live_preview.unwrap_or_else(|| {
-                output_target != OutputTarget::ScoreOnly && speech_tools::settings(&app).live_preview
-            });
-            let preview = show_preview.then(|| live_preview::begin(&app, session_id.clone())).flatten();
+            let preferences = speech_tools::settings(&app);
+            let show_preview = request
+                .show_live_preview
+                .unwrap_or(output_target != OutputTarget::ScoreOnly && preferences.live_preview);
+            let fast_finish = output_target != OutputTarget::ScoreOnly && preferences.fast_finish;
+            let preview = (show_preview || fast_finish)
+                .then(|| live_preview::begin(&app, session_id.clone(), show_preview))
+                .flatten();
             *guard = Some(ActiveSession {
                 session_id: session_id.clone(),
                 mode,
@@ -130,6 +138,7 @@ impl DictationSessionManager {
                 phase: SessionPhase::Recording,
                 is_recording: true,
                 preview,
+                fast_finish,
             });
         }
 
@@ -171,18 +180,20 @@ impl DictationSessionManager {
         self: &Arc<Self>,
         app: AppHandle,
         audio_data: AudioData,
+        captured_samples: usize,
     ) -> Result<(), String> {
-        let (session_id, mode, engine_id, output_target) = {
+        let (session_id, mode, engine_id, output_target, fast_stream) = {
             let mut guard = self.active.lock();
             let session = guard.as_mut().ok_or("No active session")?;
             session.is_recording = false;
             session.phase = SessionPhase::Transcribing;
-            session.preview.take();
+            let preview = session.preview.take();
             (
                 session.session_id.clone(),
                 session.mode,
                 session.engine_id,
                 session.output_target,
+                preview.filter(|_| session.fast_finish),
             )
         };
 
@@ -209,6 +220,18 @@ impl DictationSessionManager {
         let sid = session_id.clone();
 
         tauri::async_runtime::spawn(async move {
+            let streamed = if let Some(stream) = fast_stream {
+                let start = std::time::Instant::now();
+                match stream.finish(captured_samples).await {
+                    Ok(text) => Some((text, start.elapsed().as_millis() as u64)),
+                    Err(error) => {
+                        log::warn!("Fast Finish is using the selected dictation model: {error}");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             if let Err(e) = manager
                 .run_transcription_pipeline(
                     app_clone.clone(),
@@ -217,6 +240,7 @@ impl DictationSessionManager {
                     engine_id,
                     output_target,
                     audio_data,
+                    streamed,
                 )
                 .await
             {
@@ -243,48 +267,59 @@ impl DictationSessionManager {
         engine_id: EngineId,
         output_target: OutputTarget,
         audio_data: Arc<AudioData>,
+        streamed: Option<(String, u64)>,
     ) -> Result<(), String> {
-        let engine = self
-            .registry
-            .get(engine_id)
-            .ok_or_else(|| format!("Engine not found: {}", engine_id.as_str()))?;
+        let fast_finish = streamed.is_some();
+        let (mut raw_text, latency_ms, result_engine) = if let Some((text, latency)) = streamed {
+            (text, latency, "nemotron_streaming")
+        } else {
+            let engine = self
+                .registry
+                .get(engine_id)
+                .ok_or_else(|| format!("Engine not found: {}", engine_id.as_str()))?;
+
+            crate::speech::stt_log::info_fmt(
+                "dictation",
+                format!(
+                    "Transcribing session {session_id} with {} ({} samples @ {} Hz)",
+                    engine.display_name(),
+                    audio_data.samples.len(),
+                    audio_data.sample_rate
+                ),
+            );
+
+            let result = engine
+                .transcribe_batch(&app, audio_data)
+                .await
+                .map_err(|e| {
+                    crate::speech::stt_log::error_fmt(
+                        "dictation",
+                        format!(
+                            "Engine {} failed for session {session_id}: {e}",
+                            engine.display_name()
+                        ),
+                    );
+                    e
+                })?;
+            (result.text, result.latency_ms, engine_id.as_str())
+        };
 
         crate::speech::stt_log::info_fmt(
             "dictation",
-            format!(
-                "Transcribing session {session_id} with {} ({} samples @ {} Hz)",
-                engine.display_name(),
-                audio_data.samples.len(),
-                audio_data.sample_rate
-            ),
+            format!("Session {session_id} transcript ready in {} ms", latency_ms),
         );
 
-        let result = engine
-            .transcribe_batch(&app, audio_data)
-            .await
-            .map_err(|e| {
-                crate::speech::stt_log::error_fmt(
-                    "dictation",
-                    format!(
-                        "Engine {} failed for session {session_id}: {e}",
-                        engine.display_name()
-                    ),
-                );
-                e
-            })?;
-
-        crate::speech::stt_log::info_fmt(
-            "dictation",
-            format!(
-                "Session {session_id} transcript ready in {} ms",
-                result.latency_ms
-            ),
-        );
-
-        if result.text.trim().is_empty() {
+        if !self
+            .active
+            .lock()
+            .as_ref()
+            .is_some_and(|session| session.session_id == session_id)
+        {
+            return Ok(());
+        }
+        if raw_text.trim().is_empty() {
             return Err("No speech was detected. Check your microphone and try again.".into());
         }
-        let mut raw_text = result.text;
 
         if let Some(action) = spoken_commands::match_spoken_command(&raw_text) {
             if action == "undo_last_dictation" {
@@ -293,7 +328,8 @@ impl DictationSessionManager {
                 } else {
                     return Err("Nothing to undo".into());
                 }
-            } else if let Some(transformed) = spoken_commands::apply_text_command(action, &raw_text) {
+            } else if let Some(transformed) = spoken_commands::apply_text_command(action, &raw_text)
+            {
                 raw_text = transformed;
             }
         }
@@ -303,14 +339,17 @@ impl DictationSessionManager {
             DictationEvent::FinalTranscript {
                 session_id: session_id.clone(),
                 text: raw_text.clone(),
-                engine_id: engine_id.as_str().to_string(),
-                latency_ms: result.latency_ms,
+                engine_id: result_engine.to_string(),
+                latency_ms,
             },
         );
 
         // Accuracy tests use score_only: score the raw Whisper transcript, skip polish/paste.
         let skip_inject = output_target == OutputTarget::ScoreOnly;
-        let formatted = if skip_inject || (engine_id == EngineId::NemotronNvfp4 && speech_tools::uses_model_formatting(&app)) {
+        let formatted = if fast_finish
+            || skip_inject
+            || (engine_id == EngineId::NemotronNvfp4 && speech_tools::uses_model_formatting(&app))
+        {
             raw_text.clone()
         } else {
             self.apply_intent_if_enabled(&app, &raw_text).await
@@ -340,12 +379,7 @@ impl DictationSessionManager {
                 .inject_output(&app, &session_id, &formatted, output_target)
                 .await?;
 
-            undo::record_dictation(
-                &session_id,
-                &formatted,
-                pasted,
-                previous_clipboard,
-            );
+            undo::record_dictation(&session_id, &formatted, pasted, previous_clipboard);
         }
 
         let ctx = crate::context::window::gather_active_window_context();
@@ -358,8 +392,8 @@ impl DictationSessionManager {
                 &formatted,
                 profile,
                 mode.as_str(),
-                engine_id.as_str(),
-                result.latency_ms,
+                result_engine,
+                latency_ms,
                 Some(&ctx.title),
                 ctx.process_name.as_deref(),
             );
@@ -383,7 +417,10 @@ impl DictationSessionManager {
 
     fn finish_session(&self, app: &AppHandle, session_id: &str) {
         let mut active = self.active.lock();
-        if active.as_ref().is_some_and(|session| session.session_id == session_id) {
+        if active
+            .as_ref()
+            .is_some_and(|session| session.session_id == session_id)
+        {
             crate::speech::transcription_hint::clear_session(app);
             *active = None;
         }
@@ -397,7 +434,9 @@ impl DictationSessionManager {
     ) -> Result<(), String> {
         let awaiting = {
             let guard = self.active.lock();
-            guard.as_ref().map(|s| (s.session_id.clone(), s.output_target))
+            guard
+                .as_ref()
+                .map(|s| (s.session_id.clone(), s.output_target))
         };
 
         let Some((active_id, output_target)) = awaiting else {
@@ -480,14 +519,9 @@ impl DictationSessionManager {
 
         let dev_context = crate::speech::transcription_hint::get_dev_context(app);
 
-        profiles::format_with_intent(
-            text,
-            dictionary.as_deref(),
-            dev_context.as_deref(),
-            app,
-        )
-        .await
-        .unwrap_or_else(|_| text.to_string())
+        profiles::format_with_intent(text, dictionary.as_deref(), dev_context.as_deref(), app)
+            .await
+            .unwrap_or_else(|_| text.to_string())
     }
 
     async fn inject_output(
@@ -507,7 +541,10 @@ impl DictationSessionManager {
 
         let pasted = match target {
             OutputTarget::PasteOnly | OutputTarget::BoxThenPaste => {
-                if app.get_webview_window("main").is_some_and(|window| window.is_focused().unwrap_or(false)) {
+                if app
+                    .get_webview_window("main")
+                    .is_some_and(|window| window.is_focused().unwrap_or(false))
+                {
                     clipboard::copy_to_clipboard(app, text).await?;
                     false
                 } else {

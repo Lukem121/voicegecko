@@ -7,9 +7,13 @@ use crate::dictation::session::DictationSessionManager;
 pub struct DictationOrchestrator;
 
 impl DictationOrchestrator {
-    pub fn finish_capture(app: tauri::AppHandle, pcm: PcmBuffer) -> Result<(), String> {
+    pub fn finish_capture(
+        app: tauri::AppHandle,
+        pcm: PcmBuffer,
+        captured_samples: usize,
+    ) -> Result<(), String> {
         let manager = app.state::<Arc<DictationSessionManager>>().inner().clone();
-        manager.stop_session_and_transcribe(app, pcm)
+        manager.stop_session_and_transcribe(app, pcm, captured_samples)
     }
 
     pub fn cancel(app: &tauri::AppHandle) {

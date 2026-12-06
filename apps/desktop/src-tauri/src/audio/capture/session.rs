@@ -1,19 +1,22 @@
 use cpal::traits::{DeviceTrait, StreamTrait};
 use crossbeam_channel::{bounded, unbounded, Receiver, RecvTimeoutError, Sender};
 use ringbuf::traits::{Consumer, Observer};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
-use crate::audio::capture::ring::{split_ring, DEFAULT_RING_CAPACITY, SampleConsumer, SampleProducer};
+use crate::audio::capture::ring::{
+    split_ring, SampleConsumer, SampleProducer, DEFAULT_RING_CAPACITY,
+};
 use crate::audio::capture::stream::build_ring_push_stream;
 use crate::audio::devices::resolve_input_device;
 use crate::audio::hub::StreamingAudioHub;
 use crate::audio::pipeline::MonoResampler;
 
 const POST_ROLL: Duration = Duration::from_millis(550);
+const QUIET_POST_ROLL: Duration = Duration::from_millis(150);
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum CaptureCommand {
@@ -31,12 +34,13 @@ impl CaptureHandle {
         app: AppHandle,
         device: Option<String>,
         streaming_hub: Option<Arc<StreamingAudioHub>>,
+        fast_finish: bool,
     ) -> Result<Self, String> {
         let (stop_tx, stop_rx) = unbounded::<CaptureCommand>();
         let (ready_tx, ready_rx) = bounded::<Result<(), String>>(1);
 
         let thread = thread::spawn(move || {
-            run_capture(app, device, streaming_hub, stop_rx, ready_tx)
+            run_capture(app, device, streaming_hub, fast_finish, stop_rx, ready_tx)
         });
 
         match ready_rx.recv_timeout(OPEN_TIMEOUT) {
@@ -86,6 +90,7 @@ fn run_capture(
     app: AppHandle,
     device: Option<String>,
     streaming_hub: Option<Arc<StreamingAudioHub>>,
+    fast_finish: bool,
     stop_rx: Receiver<CaptureCommand>,
     ready_tx: Sender<Result<(), String>>,
 ) -> Vec<f32> {
@@ -99,7 +104,10 @@ fn run_capture(
     let config = match input_device.default_input_config() {
         Ok(cfg) => cfg,
         Err(e) => {
-            return fail_open(&ready_tx, format!("Failed to get default input config: {e}"));
+            return fail_open(
+                &ready_tx,
+                format!("Failed to get default input config: {e}"),
+            );
         }
     };
 
@@ -134,6 +142,11 @@ fn run_capture(
             let prod: SampleProducer = producer.clone();
             let app_level = app.clone();
             let mut last_emit = Instant::now();
+            let capture_start = last_emit;
+            let last_audio_ms = Arc::new(AtomicU64::new(0));
+            let last_audible_ms = Arc::new(AtomicU64::new(0));
+            let callback_audio_ms = last_audio_ms.clone();
+            let callback_audible_ms = last_audible_ms.clone();
 
             let stream = match build_ring_push_stream::<$t>(
                 &input_device,
@@ -141,6 +154,13 @@ fn run_capture(
                 prod,
                 move |level| {
                     let now = Instant::now();
+                    if fast_finish {
+                        let elapsed = now.duration_since(capture_start).as_millis() as u64;
+                        if !level.is_silence || level.peak >= 0.008 {
+                            callback_audible_ms.store(elapsed, Ordering::Relaxed);
+                        }
+                        callback_audio_ms.store(elapsed, Ordering::Release);
+                    }
                     if now.duration_since(last_emit) >= Duration::from_millis(33) {
                         let _ = app_level.emit("audio-level", level);
                         last_emit = now;
@@ -165,7 +185,26 @@ fn run_capture(
             let _ = ready_tx.send(Ok(()));
 
             if matches!(stop_rx.recv(), Ok(CaptureCommand::Stop)) {
-                thread::sleep(POST_ROLL);
+                if fast_finish {
+                    let stopped_at = Instant::now();
+                    loop {
+                        let since_stop = stopped_at.elapsed();
+                        let elapsed = capture_start.elapsed().as_millis() as u64;
+                        let last_audio = last_audio_ms.load(Ordering::Acquire);
+                        let last_audible = last_audible_ms.load(Ordering::Relaxed);
+                        if since_stop >= POST_ROLL
+                            || (since_stop >= QUIET_POST_ROLL
+                                && capture_is_quiet(elapsed, last_audio, last_audible))
+                        {
+                            break;
+                        }
+                        thread::sleep(
+                            Duration::from_millis(15).min(POST_ROLL.saturating_sub(since_stop)),
+                        );
+                    }
+                } else {
+                    thread::sleep(POST_ROLL);
+                }
             }
 
             drop(stream);
@@ -190,6 +229,25 @@ fn run_capture(
     }
 }
 
+fn capture_is_quiet(elapsed: u64, last_audio: u64, last_audible: u64) -> bool {
+    last_audio > 0
+        && elapsed.saturating_sub(last_audio) <= 80
+        && last_audio.saturating_sub(last_audible) >= 250
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_finish_shortens_the_tail_only_after_measured_silence() {
+        assert!(capture_is_quiet(1000, 990, 720));
+        assert!(!capture_is_quiet(1000, 990, 980));
+        assert!(!capture_is_quiet(1000, 850, 600));
+        assert!(!capture_is_quiet(1000, 0, 0));
+    }
+}
+
 fn spawn_capture_worker(
     mut consumer: SampleConsumer,
     stop: Arc<AtomicBool>,
@@ -200,14 +258,14 @@ fn spawn_capture_worker(
     app: AppHandle,
 ) -> JoinHandle<Vec<f32>> {
     thread::spawn(move || {
-        let mut resampler =
-            match MonoResampler::new(input_sample_rate, input_channels, chunk_size) {
-                Ok(r) => r,
-                Err(e) => {
-                    let _ = app.emit("recording-error", e);
-                    return Vec::new();
-                }
-            };
+        let mut resampler = match MonoResampler::new(input_sample_rate, input_channels, chunk_size)
+        {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = app.emit("recording-error", e);
+                return Vec::new();
+            }
+        };
 
         let mut output = Vec::new();
         let mut scratch = vec![0.0f32; 4096];

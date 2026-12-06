@@ -170,6 +170,7 @@ pub struct SpeechSettings {
     pub style: SpeechStyle,
     pub use_dictionary: bool,
     pub live_preview: bool,
+    pub fast_finish: bool,
 }
 
 impl Default for SpeechSettings {
@@ -179,6 +180,7 @@ impl Default for SpeechSettings {
             style: SpeechStyle::Standard,
             use_dictionary: false,
             live_preview: false,
+            fast_finish: false,
         }
     }
 }

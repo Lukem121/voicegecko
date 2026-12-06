@@ -84,6 +84,7 @@ impl AudioState {
         if let Some(handle) = self.capture.lock().take() {
             handle.cancel();
         }
+        self.streaming_hub.disable();
         self.last_pcm.lock().take();
     }
 }
