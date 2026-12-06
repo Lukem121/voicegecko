@@ -21,7 +21,6 @@ type DictationStoreState = {
   phase: string;
   error: string | null;
   lastEngineId: string | null;
-  lastLatencyMs: number | null;
   lastTranscript: string | null;
   lastAccuracy: {
     percent: number;
@@ -56,7 +55,6 @@ export const useDictationStore = create<DictationStoreState>()(
       phase: 'idle',
       error: null,
       lastEngineId: null,
-      lastLatencyMs: null,
       lastTranscript: null,
       lastAccuracy: null,
       outputTarget: null,
@@ -114,7 +112,6 @@ export const useDictationStore = create<DictationStoreState>()(
               partialText: '',
               finalText: event.text,
               lastEngineId: event.engineId,
-              lastLatencyMs: event.latencyMs,
               lastTranscript: event.text,
               phase: 'transcribing',
             });

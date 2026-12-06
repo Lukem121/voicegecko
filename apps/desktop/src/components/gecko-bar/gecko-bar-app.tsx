@@ -26,7 +26,6 @@ import { GeckoBarButton } from './gecko-bar-button';
 import { GeckoBarTooltip } from './gecko-bar-tooltip';
 import { CapsulePreview } from '../gecko-capsule/CapsulePreview';
 import { CapsuleTextbox } from '../gecko-capsule/CapsuleTextbox';
-import { LatencyBadge } from '../gecko-capsule/LatencyBadge';
 import { useDictationStore } from '~/stores/dictation.store';
 
 export function GeckoBarApp() {
@@ -212,10 +211,6 @@ export function GeckoBarApp() {
               />
             </div>
           ) : null}
-
-          <div className="relative mb-2">
-            <LatencyBadge />
-          </div>
 
           <DropdownMenuTrigger asChild>
             <button
