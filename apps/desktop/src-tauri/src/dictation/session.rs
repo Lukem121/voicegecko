@@ -6,7 +6,7 @@ use crate::dictation::types::{
 };
 use crate::inject::{clipboard, undo};
 use crate::intent::profiles;
-use crate::speech::{nemotron, spoken_commands};
+use crate::speech::{live_preview, nemotron, speech_tools, spoken_commands};
 use crate::audio::AudioData;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -37,6 +37,7 @@ struct ActiveSession {
     output_target: OutputTarget,
     phase: SessionPhase,
     is_recording: bool,
+    preview: Option<live_preview::LiveSession>,
 }
 
 impl DictationSessionManager {
@@ -117,6 +118,10 @@ impl DictationSessionManager {
             if guard.is_some() {
                 return Err("Session already active".into());
             }
+            let show_preview = request.show_live_preview.unwrap_or_else(|| {
+                output_target != OutputTarget::ScoreOnly && speech_tools::settings(&app).live_preview
+            });
+            let preview = show_preview.then(|| live_preview::begin(&app, session_id.clone())).flatten();
             *guard = Some(ActiveSession {
                 session_id: session_id.clone(),
                 mode,
@@ -124,6 +129,7 @@ impl DictationSessionManager {
                 output_target,
                 phase: SessionPhase::Recording,
                 is_recording: true,
+                preview,
             });
         }
 
@@ -171,6 +177,7 @@ impl DictationSessionManager {
             let session = guard.as_mut().ok_or("No active session")?;
             session.is_recording = false;
             session.phase = SessionPhase::Transcribing;
+            session.preview.take();
             (
                 session.session_id.clone(),
                 session.mode,
@@ -301,7 +308,7 @@ impl DictationSessionManager {
 
         // Accuracy tests use score_only: score the raw Whisper transcript, skip polish/paste.
         let skip_inject = output_target == OutputTarget::ScoreOnly;
-        let formatted = if skip_inject {
+        let formatted = if skip_inject || (engine_id == EngineId::NemotronNvfp4 && speech_tools::uses_model_formatting(&app)) {
             raw_text.clone()
         } else {
             self.apply_intent_if_enabled(&app, &raw_text).await

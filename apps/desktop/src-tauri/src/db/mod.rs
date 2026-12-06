@@ -391,6 +391,14 @@ pub fn get_dictionary_prompt(conn: &rusqlite::Connection) -> Result<Option<Strin
     }
 }
 
+pub fn recent_dictionary_words(conn: &rusqlite::Connection, limit: u32) -> Result<Vec<String>, String> {
+    let mut stmt = conn.prepare(
+        "SELECT word FROM dictionary ORDER BY created_at DESC, rowid DESC LIMIT ?1",
+    ).map_err(|error| error.to_string())?;
+    let rows = stmt.query_map([limit], |row| row.get(0)).map_err(|error| error.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+}
+
 pub fn pop_undo_entry(
     conn: &rusqlite::Connection,
 ) -> Option<(String, String, bool, Option<String>)> {

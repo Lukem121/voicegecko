@@ -18,9 +18,6 @@ export function syncDictationEventToStores(
     case 'sessionStarted':
       store.setRecordingStatus('recording');
       break;
-    case 'partialTranscript':
-      store.setDictationProgress('Transcribing', payload.text);
-      break;
     case 'finalTranscript':
       store.setDictationProgress('Transcribing', payload.text, {
         model_used: payload.engineId,

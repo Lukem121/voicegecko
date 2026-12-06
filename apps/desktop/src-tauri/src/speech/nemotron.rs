@@ -1,5 +1,6 @@
 use super::engine::{DictationEngine, EngineCapabilities, TranscriptionResult};
 use super::model_lab::{self, NVFP4_ID, NVFP4_NAME};
+use super::speech_tools::{self, SpeechOptions, SpeechOutput, TimedWord};
 use super::whisper_sidecar;
 use crate::audio::AudioData;
 use crate::dictation::types::EngineId;
@@ -53,10 +54,11 @@ impl DictationEngine for NemotronEngine {
         tauri::async_runtime::spawn_blocking(move || {
             let start = Instant::now();
             let wav = whisper_sidecar::write_temp_wav(&audio.samples, audio.sample_rate)?;
-            let text = transcribe(&app, &wav);
+            let options = speech_tools::dictation_options(&app);
+            let result = transcribe(&app, NVFP4_ID, &wav, options.as_ref());
             let _ = std::fs::remove_file(wav);
             Ok(TranscriptionResult {
-                text: text?,
+                text: result?.text,
                 latency_ms: start.elapsed().as_millis() as u64,
                 is_partial: false,
             })
@@ -88,7 +90,7 @@ pub async fn set_dictation_engine(app: AppHandle, engine: EngineId) -> Result<En
     tauri::async_runtime::spawn_blocking(move || {
         let mut gpu = GPU.lock();
         if engine == EngineId::NemotronNvfp4 {
-            ensure_runner(&app, &mut gpu)?;
+            ensure_runner(&app, &mut gpu, NVFP4_ID)?;
         }
         let store = app.store(STORE).map_err(|error| error.to_string())?;
         let previous = selected(&app);
@@ -114,7 +116,7 @@ pub async fn prewarm(app: &AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut gpu = GPU.lock();
         if selected(&app) == EngineId::NemotronNvfp4 {
-            ensure_runner(&app, &mut gpu)?;
+            ensure_runner(&app, &mut gpu, NVFP4_ID)?;
         }
         Ok(())
     })
@@ -137,44 +139,51 @@ pub fn shutdown() {
 fn ensure_runner<'a>(
     app: &AppHandle,
     runner: &'a mut Option<Runner>,
+    model: &'static str,
 ) -> Result<&'a mut Runner, String> {
     if runner
         .as_mut()
-        .is_some_and(|runner| !matches!(runner.child.try_wait(), Ok(None)))
+        .is_some_and(|runner| runner.model != model || !matches!(runner.child.try_wait(), Ok(None)))
     {
         runner.take();
     }
     if runner.is_none() {
-        if let Some(reason) = unavailable_reason(app) {
-            return Err(reason.into());
+        if !model_lab::comparison_ready(app, model) {
+            return Err("Install the selected Nemotron model to run this transcription.".into());
         }
         whisper_sidecar::invalidate_server();
-        let (command, draft) = model_lab::runtime_command(app, NVFP4_ID, true)?;
-        let started = Runner::start(command, draft).or_else(|error| {
+        let (command, draft) = model_lab::runtime_command(app, model, model == NVFP4_ID)?;
+        let started = Runner::start(command, model, draft).or_else(|error| {
             if !draft {
                 return Err(error);
             }
             log::warn!(
                 "Nemotron DFlash2 failed to start, retrying with built-in decoding: {error}"
             );
-            start_builtin(app)
+            start_builtin(app, model)
         })?;
         return Ok(runner.insert(started));
     }
     Ok(runner.as_mut().expect("runner checked above"))
 }
 
-fn start_builtin(app: &AppHandle) -> Result<Runner, String> {
-    let (command, _) = model_lab::runtime_command(app, NVFP4_ID, false)?;
-    Runner::start(command, false)
+fn start_builtin(app: &AppHandle, model: &'static str) -> Result<Runner, String> {
+    let (command, _) = model_lab::runtime_command(app, model, false)?;
+    Runner::start(command, model, false)
 }
 
-fn transcribe(app: &AppHandle, wav: &Path) -> Result<String, String> {
+pub fn transcribe(
+    app: &AppHandle,
+    model: &'static str,
+    audio: &Path,
+    options: Option<&SpeechOptions>,
+) -> Result<SpeechOutput, String> {
     let mut gpu = GPU.lock();
-    let runner = ensure_runner(app, &mut gpu)?;
+    let runner = ensure_runner(app, &mut gpu, model)?;
     let draft = runner.draft;
-    match runner.transcribe(wav) {
+    match runner.transcribe(audio, options) {
         Ok(text) => Ok(text),
+        Err(error) if error.starts_with("Nemotron: NeMo HTTP 4") => Err(error),
         Err(error) => {
             gpu.take();
             if !draft {
@@ -183,8 +192,8 @@ fn transcribe(app: &AppHandle, wav: &Path) -> Result<String, String> {
             log::warn!(
                 "Nemotron DFlash2 inference failed, retrying with built-in decoding: {error}"
             );
-            let mut runner = start_builtin(app)?;
-            let text = runner.transcribe(wav)?;
+            let mut runner = start_builtin(app, model)?;
+            let text = runner.transcribe(audio, options)?;
             *gpu = Some(runner);
             Ok(text)
         }
@@ -196,6 +205,7 @@ struct Runner {
     input: Option<ChildStdin>,
     output: BufReader<ChildStdout>,
     draft: bool,
+    model: &'static str,
 }
 
 #[derive(Deserialize)]
@@ -203,10 +213,14 @@ struct Reply {
     ready: Option<bool>,
     text: Option<String>,
     error: Option<String>,
+    #[serde(default)]
+    words: Vec<TimedWord>,
+    vtt: Option<String>,
+    alignment: Option<String>,
 }
 
 impl Runner {
-    fn start(mut command: Command, draft: bool) -> Result<Self, String> {
+    fn start(mut command: Command, model: &'static str, draft: bool) -> Result<Self, String> {
         let mut child = command
             .arg("--serve")
             .stdin(Stdio::piped())
@@ -221,6 +235,7 @@ impl Runner {
             input,
             output,
             draft,
+            model,
         };
         if runner.read_reply()?.ready == Some(true) {
             Ok(runner)
@@ -229,13 +244,21 @@ impl Runner {
         }
     }
 
-    fn transcribe(&mut self, wav: &Path) -> Result<String, String> {
+    fn transcribe(
+        &mut self,
+        audio: &Path,
+        options: Option<&SpeechOptions>,
+    ) -> Result<SpeechOutput, String> {
         let input = self.input.as_mut().expect("stdin was piped");
-        writeln!(input, "{}", json!({"path": wav}))
+        writeln!(input, "{}", json!({"path": audio, "options": options}))
             .map_err(|error| format!("Could not send audio to Nemotron: {error}"))?;
-        self.read_reply()?
-            .text
-            .ok_or_else(|| "Nemotron returned no transcript".into())
+        let reply = self.read_reply()?;
+        Ok(SpeechOutput {
+            text: reply.text.ok_or("Nemotron returned no transcript")?,
+            words: reply.words,
+            vtt: reply.vtt,
+            alignment: reply.alignment,
+        })
     }
 
     fn read_reply(&mut self) -> Result<Reply, String> {

@@ -24,6 +24,7 @@ export type RecordingOptions = {
   isKeyboardShortcut?: boolean;
   mode?: string;
   outputTarget?: 'paste_only' | 'box_only' | 'score_only';
+  showLivePreview?: boolean;
 };
 
 export class RecordingService {
@@ -212,6 +213,7 @@ export class RecordingService {
         const sessionPromise = invoke('start_dictation_session', {
           request: {
             mode,
+            showLivePreview: options.showLivePreview,
             outputTarget:
               options.outputTarget ??
               (settings.personalization.autoPasteOnCompletion
@@ -230,10 +232,18 @@ export class RecordingService {
           },
         });
 
-        await Promise.all([capturePromise, sessionPromise]);
+        const results = await Promise.allSettled([capturePromise, sessionPromise]);
+        const failure = results.find((result) => result.status === 'rejected');
+        if (failure) {
+          throw failure.reason;
+        }
+        useEventStore.getState().setRecordingStatus('recording');
       } catch (error) {
         if (captureStarted) {
           await invoke('cancel_recording').catch(() => undefined);
+          if (settings.audio.muteSystemAudio) {
+            await invoke('unmute_system_audio').catch(() => undefined);
+          }
         }
         await invoke('cancel_dictation_session').catch(() => undefined);
 
@@ -324,7 +334,11 @@ export class RecordingService {
       );
     } catch (error) {
       log.error(error, 'Failed to stop recording:');
-
+      await invoke('cancel_dictation_session').catch(() => undefined);
+      if (useSettingsStore.getState().settings.audio.muteSystemAudio) {
+        await invoke('unmute_system_audio').catch(() => undefined);
+      }
+      useEventStore.getState().setRecordingStatus('idle');
       throw error;
     }
   }

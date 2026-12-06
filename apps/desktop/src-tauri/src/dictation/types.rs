@@ -102,7 +102,7 @@ pub enum SessionPhase {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum DictationEvent {
     SessionStarted {
         session_id: String,
@@ -117,6 +117,10 @@ pub enum DictationEvent {
         session_id: String,
         text: String,
         is_final: bool,
+    },
+    LivePreviewError {
+        session_id: String,
+        message: String,
     },
     FinalTranscript {
         session_id: String,
@@ -157,6 +161,24 @@ pub enum DictationEvent {
 impl DictationEvent {
     pub fn event_name() -> &'static str {
         "dictation-event"
+    }
+}
+
+#[cfg(test)]
+mod event_tests {
+    use super::DictationEvent;
+    use serde_json::json;
+
+    #[test]
+    fn live_preview_uses_the_webview_event_shape() {
+        let event = DictationEvent::PartialTranscript {
+            session_id: "recording-1".into(),
+            text: "Hello".into(),
+            is_final: false,
+        };
+        assert_eq!(serde_json::to_value(event).unwrap(), json!({
+            "type": "partialTranscript", "sessionId": "recording-1", "text": "Hello", "isFinal": false
+        }));
     }
 }
 

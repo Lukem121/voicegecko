@@ -3,10 +3,11 @@ import { Input } from '@acme/ui/components/ui/input';
 import { Label } from '@acme/ui/components/ui/label';
 import { invoke } from '@tauri-apps/api/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { DictationOptions } from '~/features/speech/dictation-options';
 import { formatLatency, whisperProfileLabel } from '~/lib/whisper-accuracy';
 import { AccuracyTestCard } from '~/routes/_authenticated/settings/accuracy-test-card';
 import { GpuWhisperModelsCard } from '~/routes/_authenticated/settings/gpu-whisper-models-card';
@@ -85,6 +86,11 @@ function EngineLabPage() {
           </Button>
         ) : null}
       </div>
+
+      <DictationOptions />
+      <Link className="inline-flex text-sm underline" to="/settings/speech-studio">
+        Open Speech Studio
+      </Link>
 
       <div className="space-y-2">
         <Label htmlFor="speech-model-search">Search speech models</Label>

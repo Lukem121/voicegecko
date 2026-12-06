@@ -7,11 +7,12 @@ const NEMO_EXE: &str = "nemo-speech-0.3.1-windows-x86_64-cuda/bin/nemo-speech.ex
 const RUNNER: &str = "resources/model-lab/run_asr.py";
 const DRAFT_MODEL: &str = "nemotron/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-DFlash2-BF16.gguf";
 pub const NVFP4_ID: &str = "nemotron-nvfp4";
+pub const IQ4_ID: &str = "nemotron-iq4-nl";
 pub const NVFP4_NAME: &str = "Nemotron 3.5 Transcribe · NVFP4";
 
 const MODELS: [(&str, &str); 3] = [
     ("qwen3-asr-1.7b", "Qwen3-ASR 1.7B"),
-    ("nemotron-iq4-nl", "Nemotron 3.5 Transcribe · IQ4_NL"),
+    (IQ4_ID, "Nemotron 3.5 Transcribe · IQ4_NL"),
     (NVFP4_ID, NVFP4_NAME),
 ];
 
@@ -32,11 +33,15 @@ pub struct ComparisonOutput {
     pub draft_model: Option<String>,
 }
 
-fn root(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn model_root(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .local_data_dir()
         .map(|path| path.join("VoiceGecko").join("model-lab"))
         .map_err(|error| error.to_string())
+}
+
+pub fn nemo_executable(root: &Path) -> PathBuf {
+    root.join(NEMO_EXE)
 }
 
 fn runner_path(app: &AppHandle) -> PathBuf {
@@ -63,7 +68,7 @@ fn python(root: &Path) -> PathBuf {
 
 #[tauri::command]
 pub fn list_comparison_models(app: AppHandle) -> Vec<ComparisonModel> {
-    let Ok(root) = root(&app) else {
+    let Ok(root) = model_root(&app) else {
         return Vec::new();
     };
     if !cfg!(target_os = "windows") {
@@ -92,7 +97,7 @@ pub fn list_comparison_models(app: AppHandle) -> Vec<ComparisonModel> {
                         } else {
                             ("NVFP4", 22_765_076_480)
                         };
-                        root.join(NEMO_EXE).is_file()
+                            nemo_executable(&root).is_file()
                             && complete(
                                 &root,
                                 &format!("nemotron/{NEMOTRON}-Encoder-F16.gguf"),
@@ -114,7 +119,7 @@ pub fn score(app: &AppHandle, id: &str, wav: &Path) -> Result<ComparisonOutput, 
     if id == NVFP4_ID {
         match run_comparison(app, id, wav, true) {
             Ok(result) => return Ok(result),
-            Err(error) if draft_model(&root(app)?).is_some() => {
+            Err(error) if draft_model(&model_root(app)?).is_some() => {
                 log::warn!("Nemotron DFlash2 failed, retrying with built-in decoding: {error}")
             }
             Err(error) => return Err(error),
@@ -124,7 +129,11 @@ pub fn score(app: &AppHandle, id: &str, wav: &Path) -> Result<ComparisonOutput, 
 }
 
 pub fn nvfp4_ready(app: &AppHandle) -> bool {
-    list_comparison_models(app.clone()).iter().any(|model| model.id == NVFP4_ID && model.ready)
+    comparison_ready(app, NVFP4_ID)
+}
+
+pub fn comparison_ready(app: &AppHandle, id: &str) -> bool {
+    list_comparison_models(app.clone()).iter().any(|model| model.id == id && model.ready)
 }
 
 fn draft_model(root: &Path) -> Option<PathBuf> {
@@ -136,7 +145,7 @@ pub fn runtime_command(
     id: &str,
     use_draft: bool,
 ) -> Result<(Command, bool), String> {
-    let root = root(app)?;
+    let root = model_root(app)?;
     let mut command = Command::new(python(&root));
     #[cfg(target_os = "windows")]
     {

@@ -1,6 +1,7 @@
 """Local ASR runner shared by Engine Lab and the repeatable corpus benchmark."""
 
 import argparse
+import base64
 from contextlib import contextmanager, redirect_stdout
 import json
 import os
@@ -48,7 +49,9 @@ def nemo_runner(root, model, language, draft_model):
     token = secrets.token_urlsafe(32)
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def transcribe(wav):
+    def transcribe(wav, options=None):
+        if options is not None:
+            return rich_transcription(client, origin, token, decoder.name, wav, options)
         boundary = secrets.token_hex(16)
         head = (
             f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n{language}\r\n'
@@ -103,6 +106,46 @@ def nemo_runner(root, model, language, draft_model):
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
+
+
+def rich_transcription(client, origin, token, model, audio, options):
+    # The runtime limits the JSON body to 256 MiB. Allow for base64 and metadata.
+    with audio.open("rb") as source:
+        data = source.read(180 * 1024 * 1024 + 1)
+    if len(data) > 180 * 1024 * 1024:
+        raise ValueError("Choose an audio file under 180 MiB or export it as compressed FLAC.")
+    content = []
+    if options.get("instruction"):
+        content.append({"type": "text", "text": options["instruction"]})
+    content.append({"type": "input_audio", "input_audio": {
+        "format": audio.suffix.lower().lstrip("."),
+        "data": base64.b64encode(data).decode("ascii"),
+    }})
+    body = {"model": model, "temperature": 0, "messages": [{"role": "user", "content": content}]}
+    if options.get("language"):
+        body["language"] = options["language"]
+    if options.get("timestamps"):
+        body.update(word_timestamps=True, subtitle_format="vtt")
+    request = urllib.request.Request(
+        f"{origin}/v1/chat/completions", json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with client.open(request, timeout=180) as response:
+            reply = json.load(response)
+    except urllib.error.HTTPError as exc:
+        detail = json.loads(exc.read(4096)).get("error", {}).get("message", exc.reason)
+        raise RuntimeError(f"NeMo HTTP {exc.code}: {detail}") from exc
+    transcription = reply.get("transcription") or {}
+    vtt = (transcription.get("subtitles") or {}).get("text")
+    if vtt and not options.get("speakers"):
+        vtt = re.sub(r"</?v(?: [^>\r\n]+)?>", "", vtt)
+    return {
+        "text": (reply["choices"][0]["message"]["content"] or "").strip(),
+        "words": transcription.get("words") or [],
+        "vtt": vtt,
+        "alignment": (transcription.get("word_timestamp_alignment") or {}).get("status"),
+    }
 
 
 @contextmanager
@@ -168,8 +211,10 @@ def serve(runner, output):
             reply({"ready": True})
             for line in sys.stdin:
                 try:
-                    wav = Path(json.loads(line)["path"]).resolve(strict=True)
-                    result = measure(transcribe, wav)
+                    request = json.loads(line)
+                    wav = Path(request["path"]).resolve(strict=True)
+                    options = request.get("options")
+                    result = measure(transcribe, wav) if options is None else transcribe(wav, options)
                 except Exception as exc:
                     result = {"error": str(exc)}
                 reply(result)

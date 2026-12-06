@@ -29,12 +29,14 @@ pub fn run() {
         )
         .manage(Arc::new(DictationSessionManager::new()))
         .manage(Arc::new(StreamingAudioHub::new()))
+        .manage(speech::live_preview::LivePreview::default())
         .manage(Arc::new(LlamaProcessManager::new()))
         .manage(DictionaryPromptCache::default())
         .manage(speech::transcription_hint::TranscriptionHintState::default())
         .manage(modules::gecko_bar::SnoozeState::default())
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // Hide the main window instead of closing it so the tray can always reopen it
         .on_window_event(|window, event| {
@@ -147,6 +149,11 @@ pub fn run() {
             speech::model_lab::list_comparison_models,
             speech::nemotron::get_dictation_engine,
             speech::nemotron::set_dictation_engine,
+            speech::speech_tools::get_speech_tools,
+            speech::speech_tools::save_speech_settings,
+            speech::speech_tools::analyze_speech,
+            speech::speech_tools::save_speech_export,
+            speech::live_preview::download_live_preview_model,
             modules::settings::get_cpu_count,
             modules::settings::get_gecko_bar_config,
             modules::settings::set_gecko_bar_config,
@@ -269,6 +276,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 speech::nemotron::shutdown();
+                app.state::<speech::live_preview::LivePreview>().shutdown();
                 if let Some(manager) = app.try_state::<Arc<LlamaProcessManager>>() {
                     manager.kill();
                 }

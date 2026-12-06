@@ -26,6 +26,7 @@ export type DictationEvent =
       text: string;
       isFinal: boolean;
     }
+  | { type: 'livePreviewError'; sessionId: string; message: string }
   | {
       type: 'finalTranscript';
       sessionId: string;
