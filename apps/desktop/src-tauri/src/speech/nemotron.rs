@@ -1,6 +1,7 @@
 use super::engine::{DictationEngine, EngineCapabilities, TranscriptionResult};
 use super::model_lab::{self, NVFP4_ID, NVFP4_NAME};
 use super::whisper_sidecar;
+use crate::audio::AudioData;
 use crate::dictation::types::EngineId;
 use async_trait::async_trait;
 use parking_lot::Mutex;
@@ -9,6 +10,7 @@ use serde_json::json;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::Arc;
 use std::time::Instant;
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
@@ -45,14 +47,12 @@ impl DictationEngine for NemotronEngine {
     async fn transcribe_batch(
         &self,
         app: &AppHandle,
-        samples: &[f32],
-        sample_rate: u32,
+        audio: Arc<AudioData>,
     ) -> Result<TranscriptionResult, String> {
         let app = app.clone();
-        let samples = samples.to_vec();
         tauri::async_runtime::spawn_blocking(move || {
             let start = Instant::now();
-            let wav = whisper_sidecar::write_temp_wav(&samples, sample_rate)?;
+            let wav = whisper_sidecar::write_temp_wav(&audio.samples, audio.sample_rate)?;
             let text = transcribe(&app, &wav);
             let _ = std::fs::remove_file(wav);
             Ok(TranscriptionResult {

@@ -1,5 +1,7 @@
+use crate::audio::AudioData;
 use crate::dictation::types::EngineId;
 use async_trait::async_trait;
+use std::sync::Arc;
 use tauri::AppHandle;
 
 #[derive(Debug, Clone)]
@@ -25,8 +27,7 @@ pub trait DictationEngine: Send + Sync {
     async fn transcribe_batch(
         &self,
         app: &AppHandle,
-        samples: &[f32],
-        sample_rate: u32,
+        audio: Arc<AudioData>,
     ) -> Result<TranscriptionResult, String>;
 
     async fn transcribe_stream_chunk(

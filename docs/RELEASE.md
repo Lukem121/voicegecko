@@ -1,6 +1,6 @@
 # Release Process
 
-## Current Version: 2.0.3
+## Current Version: 2.0.5
 
 ## Overview
 
@@ -90,24 +90,8 @@ If you prefer manual updates:
 
 ## GitHub Actions Release Process
 
-### Self-Hosted Runner Setup
-
-The release process uses a self-hosted GitHub Actions runner.
-
-**Security (especially once the repo is public):** only let this runner pick up trusted workflows (e.g. pushes to `release` by maintainers). Do **not** enable it for `pull_request` from forks — untrusted code on a self-hosted runner can steal secrets and compromise the machine. Prefer GitHub-hosted runners for PR CI (`ci.yml`); keep the self-hosted runner scoped to `publish.yaml` on `release`.
-
-1. **Navigate to runner directory**:
-
-   ```bash
-   # TODO: Add the actual path to your runner directory
-   cd path/to/github-actions-runner
-   ```
-
-2. **Start the runner** (if not already running):
-   ```bash
-   # TODO: Add the specific command you use to start the runner
-   ./run.sh  # or ./run.cmd on Windows
-   ```
+The release workflow runs on GitHub-hosted Windows after a maintainer pushes to
+`release`. Both installers share Cargo's build output within that job.
 
 ### Trigger Release
 
@@ -129,7 +113,7 @@ The release process uses a self-hosted GitHub Actions runner.
 3. **Monitor the workflow**:
    - Go to GitHub Actions tab
    - Watch the "publish" workflow execution
-   - The workflow will build for the self-hosted platform
+   - Check both the Windows Full and Update installers
 
 ## Post-Release Tasks
 
@@ -141,8 +125,7 @@ The release process uses a self-hosted GitHub Actions runner.
 ## Notes
 
 - The GitHub workflow is configured in `.github/workflows/publish.yaml`
-- Currently only builds for self-hosted platform
-- Other platforms (macOS, Ubuntu, Windows) are commented out
+- The release workflow builds Windows x64 installers
 - The workflow creates updater artifacts automatically
 
 ## Troubleshooting
@@ -150,7 +133,6 @@ The release process uses a self-hosted GitHub Actions runner.
 ### Common Issues
 
 - **Version mismatch**: Ensure all 4 files have the same version
-- **Runner not available**: Check if self-hosted runner is online
 - **Build fails**: Check GitHub Actions logs for specific errors
 
 ### Quick Commands

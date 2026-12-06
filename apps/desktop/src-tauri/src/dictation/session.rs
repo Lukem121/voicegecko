@@ -11,11 +11,7 @@ use crate::audio::AudioData;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::sync::Arc;
-use once_cell::sync::Lazy;
 use tauri::{AppHandle, Emitter, Manager};
-
-static LAST_COMPARE_SAMPLES: Lazy<Mutex<Option<(Vec<f32>, u32)>>> =
-    Lazy::new(|| Mutex::new(None));
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +27,7 @@ pub struct EngineStatusItem {
 pub struct DictationSessionManager {
     registry: Arc<EngineRegistry>,
     active: Mutex<Option<ActiveSession>>,
+    last_clip: Mutex<Option<Arc<AudioData>>>,
 }
 
 struct ActiveSession {
@@ -47,6 +44,7 @@ impl DictationSessionManager {
         Self {
             registry: Arc::new(EngineRegistry::new()),
             active: Mutex::new(None),
+            last_clip: Mutex::new(None),
         }
     }
 
@@ -183,10 +181,8 @@ impl DictationSessionManager {
 
         self.emit_phase(&app, &session_id, SessionPhase::Transcribing);
 
-        *LAST_COMPARE_SAMPLES.lock() = Some((
-            audio_data.samples.clone(),
-            audio_data.sample_rate,
-        ));
+        let audio_data = Arc::new(audio_data);
+        *self.last_clip.lock() = Some(Arc::clone(&audio_data));
 
         if output_target == OutputTarget::ScoreOnly {
             self.emit(
@@ -240,7 +236,7 @@ impl DictationSessionManager {
         mode: InteractionMode,
         engine_id: EngineId,
         output_target: OutputTarget,
-        audio_data: AudioData,
+        audio_data: Arc<AudioData>,
     ) -> Result<(), String> {
         let engine = self
             .registry
@@ -258,7 +254,7 @@ impl DictationSessionManager {
         );
 
         let result = engine
-            .transcribe_batch(&app, &audio_data.samples, audio_data.sample_rate)
+            .transcribe_batch(&app, audio_data)
             .await
             .map_err(|e| {
                 crate::speech::stt_log::error_fmt(
@@ -552,8 +548,8 @@ impl DictationSessionManager {
             .collect()
     }
 
-    pub fn last_compare_samples(&self) -> Result<(Vec<f32>, u32), String> {
-        LAST_COMPARE_SAMPLES.lock().clone().ok_or_else(|| {
+    pub fn last_compare_clip(&self) -> Result<Arc<AudioData>, String> {
+        self.last_clip.lock().clone().ok_or_else(|| {
             "No recorded audio yet — dictate something first, then compare models".into()
         })
     }

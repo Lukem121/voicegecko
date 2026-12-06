@@ -1,7 +1,9 @@
+use crate::audio::AudioData;
 use crate::dictation::types::EngineId;
 use crate::speech::engine::{DictationEngine, EngineCapabilities, TranscriptionResult};
 use crate::speech::stt_log;
 use async_trait::async_trait;
+use std::sync::Arc;
 use std::time::Instant;
 
 const ENGINE: &str = "gpu_whisper";
@@ -39,8 +41,7 @@ impl DictationEngine for GpuWhisperEngine {
     async fn transcribe_batch(
         &self,
         app: &tauri::AppHandle,
-        samples: &[f32],
-        sample_rate: u32,
+        audio: Arc<AudioData>,
     ) -> Result<TranscriptionResult, String> {
         if !super::whisper_sidecar::is_ready_for_app(app) {
             stt_log::warn(
@@ -57,17 +58,16 @@ impl DictationEngine for GpuWhisperEngine {
             ENGINE,
             format!(
                 "Starting batch transcription ({} samples @ {} Hz)",
-                samples.len(),
-                sample_rate
+                audio.samples.len(),
+                audio.sample_rate
             ),
         );
 
         let hint = super::transcription_hint::get_session_hint(app);
         let app = app.clone();
-        let samples = samples.to_vec();
         let text = tauri::async_runtime::spawn_blocking(move || {
             let text = super::whisper_sidecar::transcribe_samples(
-                &app, &samples, sample_rate, hint.as_deref(),
+                &app, &audio.samples, audio.sample_rate, hint.as_deref(),
             )?;
             Ok::<_, String>(super::transcription_hint::strip_leading_hint_echo(
                 &text, hint.as_deref(),

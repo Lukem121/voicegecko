@@ -204,9 +204,9 @@ pub async fn compare_ready_whisper_models_on_samples(
     app: AppHandle,
     manager: State<'_, Arc<DictationSessionManager>>,
 ) -> Result<WhisperModelCompareResponse, String> {
-    let (samples, sample_rate) = manager.last_compare_samples()?;
+    let clip = manager.last_compare_clip()?;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::speech::whisper_sidecar::compare_ready_models_on_samples(&app, &samples, sample_rate)
+        crate::speech::whisper_sidecar::compare_ready_models_on_samples(&app, &clip.samples, clip.sample_rate)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -218,9 +218,9 @@ pub async fn score_whisper_models_on_last_clip(
     manager: State<'_, Arc<DictationSessionManager>>,
     model_ids: Vec<String>,
 ) -> Result<WhisperModelCompareResponse, String> {
-    let (samples, sample_rate) = manager.last_compare_samples()?;
+    let clip = manager.last_compare_clip()?;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::speech::whisper_sidecar::score_models_on_samples(&app, &samples, sample_rate, &model_ids)
+        crate::speech::whisper_sidecar::score_models_on_samples(&app, &clip.samples, clip.sample_rate, &model_ids)
     })
     .await
     .map_err(|error| error.to_string())?
