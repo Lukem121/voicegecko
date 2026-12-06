@@ -17,6 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Gauge, Mic, RotateCcw, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { matchesModelSearch } from '~/lib/model-search';
 import {
   ACCURACY_TEST_PRESETS,
   formatLatency,
@@ -155,7 +156,7 @@ function HeardTranscript({
   );
 }
 
-export function AccuracyTestCard() {
+export function AccuracyTestCard({ modelSearch }: { modelSearch: string }) {
   const recordingStatus = useEventStore((s) => s.recordingStatus);
   const phase = useDictationStore((s) => s.phase);
   const setLastAccuracy = useDictationStore((s) => s.setLastAccuracy);
@@ -163,21 +164,41 @@ export function AccuracyTestCard() {
     queryKey: ['gpu-whisper-models'],
     queryFn: listWhisperModels,
   });
-  const { data: comparisonModels = [] } = useQuery({
+  const {
+    data: comparisonModels = [],
+    isPending: comparisonModelsLoading,
+    isLoadingError: comparisonModelsError,
+  } = useQuery({
     queryKey: ['local-comparison-models'],
     queryFn: listComparisonModels,
     refetchInterval: 5_000,
   });
-  const models = useMemo(
-    () => [
-      ...whisperModels.filter((model) => model.status === 'ready')
-        .map((model) => ({ ...model, ready: true })),
+  const models = useMemo(() => {
+    const installedWhisper = whisperModels
+      .filter((model) => model.status === 'ready')
+      .map((model) => ({ ...model, ready: true }));
+    return [
+      ...installedWhisper.filter((model) => model.selected),
       ...comparisonModels.map((model) => ({ ...model, selected: false })),
-    ],
-    [whisperModels, comparisonModels]
-  );
+      ...installedWhisper.filter((model) => !model.selected),
+    ];
+  }, [whisperModels, comparisonModels]);
   const readyModels = useMemo(() => models.filter((model) => model.ready), [models]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const readySelectedIds = useMemo(() => {
+    const readyIds = new Set(readyModels.map((model) => model.id));
+    return selectedIds.filter((id) => readyIds.has(id));
+  }, [readyModels, selectedIds]);
+  const visibleModels = models.filter((model) =>
+    matchesModelSearch(
+      modelSearch,
+      model.id,
+      modelDisplayName(model.id, model.name),
+      'status' in model ? 'Whisper' : ''
+    )
+  );
+  const readyComparisonIds = comparisonModels.filter((model) => model.ready).map((model) => model.id);
+  const activeModel = readyModels.find((model) => model.selected);
   const initializedSelection = useRef(false);
   const capturedThisTake = useRef(false);
   const [pendingScore, setPendingScore] = useState(false);
@@ -196,7 +217,7 @@ export function AccuracyTestCard() {
   );
 
   const scoreSelectedModels = useCallback(async () => {
-    const ids = selectedIds;
+    const ids = readySelectedIds;
     if (ids.length === 0) {
       toast.error('Select at least one downloaded model');
       return;
@@ -231,7 +252,7 @@ export function AccuracyTestCard() {
       setIsScoring(false);
       setProgress(null);
     }
-  }, [selectedIds]);
+  }, [readySelectedIds]);
 
   useEffect(() => {
     if (initializedSelection.current || readyModels.length === 0) {
@@ -321,7 +342,7 @@ export function AccuracyTestCard() {
       await recordingService.toggleRecording(TEST_OPTIONS);
       return;
     }
-    if (selectedIds.length === 0) {
+    if (readySelectedIds.length === 0) {
       toast.error('Select at least one downloaded model');
       return;
     }
@@ -370,19 +391,30 @@ export function AccuracyTestCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Gauge className="h-5 w-5" />
-          Measure downloaded models
+          Compare models
         </CardTitle>
         <CardDescription>
-          Click once, say something, click again. Then type what you actually
-          said — scores update against that text. Use Score last recording to
-          rerun models on the previous clip without speaking again.
+          Select models, record once, and enter what you said for accuracy scores.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-sm">Models to score</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {readyComparisonIds.length > 0 ? (
+                <Button
+                  disabled={isBusy}
+                  onClick={() =>
+                    setSelectedIds(activeModel ? [activeModel.id, ...readyComparisonIds] : readyComparisonIds)
+                  }
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {activeModel ? 'Select current + alternatives' : 'Select alternatives'}
+                </Button>
+              ) : null}
               <Button
                 disabled={isBusy || readyModels.length === 0}
                 onClick={() =>
@@ -405,13 +437,14 @@ export function AccuracyTestCard() {
               </Button>
             </div>
           </div>
-          {models.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              Download at least one model above, then come back to test it.
+          {comparisonModelsLoading || comparisonModelsError ? (
+            <p className="text-muted-foreground text-sm" role="status">
+              {comparisonModelsLoading ? 'Checking Qwen and Nemotron setup…' : 'Could not check Qwen and Nemotron setup.'}
             </p>
-          ) : (
+          ) : null}
+          {visibleModels.length > 0 ? (
             <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2">
-              {models.map((model) => {
+              {visibleModels.map((model) => {
                 const checkboxId = `accuracy-model-${model.id}`;
                 const checked = selectedIds.includes(model.id);
                 return (
@@ -420,6 +453,7 @@ export function AccuracyTestCard() {
                     key={model.id}
                   >
                     <Checkbox
+                      aria-describedby={`${checkboxId}-status`}
                       checked={checked}
                       disabled={isBusy || !model.ready}
                       id={checkboxId}
@@ -432,21 +466,25 @@ export function AccuracyTestCard() {
                       htmlFor={checkboxId}
                     >
                       {modelDisplayName(model.id, model.name)}
-                      {!model.ready ? (
-                        <span className="ml-2 text-muted-foreground text-xs">Setup required</span>
-                      ) : model.selected ? (
-                        <span className="ml-2 text-muted-foreground text-xs">
-                          in use
-                        </span>
-                      ) : null}
                     </Label>
+                    <Badge
+                      className="shrink-0"
+                      id={`${checkboxId}-status`}
+                      variant={model.selected ? 'default' : 'outline'}
+                    >
+                      {model.selected ? 'In use' : model.ready ? 'Ready' : 'Setup required'}
+                    </Badge>
                   </div>
                 );
               })}
             </div>
+          ) : (
+            <p className="text-muted-foreground text-sm" role="status">
+              {modelSearch.trim() ? 'No matching models to compare.' : 'Download a Whisper model below to start a comparison.'}
+            </p>
           )}
           <p className="text-muted-foreground text-xs">
-            {selectedIds.length} selected · scored one at a time after you
+            {readySelectedIds.length} selected · scored one at a time after you
             stop. Warm latency is measured after one warm-up pass.
           </p>
         </div>
@@ -493,7 +531,7 @@ export function AccuracyTestCard() {
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={
-              readyModels.length === 0 ||
+              (!isRecording && readySelectedIds.length === 0) ||
               ((isScoring || pendingScore) && !isRecording)
             }
             onClick={() => {
@@ -511,7 +549,7 @@ export function AccuracyTestCard() {
             {buttonLabel}
           </Button>
           <Button
-            disabled={isBusy || readyModels.length === 0}
+            disabled={isBusy || readySelectedIds.length === 0}
             onClick={() => {
               void scoreSelectedModels();
             }}

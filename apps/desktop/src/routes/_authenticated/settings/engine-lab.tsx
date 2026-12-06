@@ -1,5 +1,9 @@
+import { Input } from '@acme/ui/components/ui/input';
+import { Label } from '@acme/ui/components/ui/label';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
+import { Search } from 'lucide-react';
+import { useState } from 'react';
 import { formatLatency, whisperProfileLabel } from '~/lib/whisper-accuracy';
 import { AccuracyTestCard } from '~/routes/_authenticated/settings/accuracy-test-card';
 import { GpuWhisperModelsCard } from '~/routes/_authenticated/settings/gpu-whisper-models-card';
@@ -10,7 +14,10 @@ export const Route = createFileRoute('/_authenticated/settings/engine-lab')({
   component: EngineLabPage,
 });
 
+const refreshSpeechStatus = () => undefined;
+
 function EngineLabPage() {
+  const [modelSearch, setModelSearch] = useState('');
   const lastAccuracy = useDictationStore((s) => s.lastAccuracy);
   const { data: whisperModels = [] } = useQuery({
     queryKey: ['gpu-whisper-models'],
@@ -45,9 +52,23 @@ function EngineLabPage() {
         </p>
       </div>
 
-      <GpuWhisperModelsCard onRefreshStatus={() => undefined} />
+      <div className="space-y-2">
+        <Label htmlFor="speech-model-search">Search speech models</Label>
+        <div className="relative">
+          <Search aria-hidden="true" className="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            id="speech-model-search"
+            onChange={(event) => setModelSearch(event.target.value)}
+            placeholder="Try Nemotron, Qwen, or Whisper Turbo"
+            type="search"
+            value={modelSearch}
+          />
+        </div>
+      </div>
 
-      <AccuracyTestCard />
+      <AccuracyTestCard modelSearch={modelSearch} />
+      <GpuWhisperModelsCard modelSearch={modelSearch} onRefreshStatus={refreshSpeechStatus} />
       <a
         className="text-sm underline"
         href="https://github.com/Lukem121/voicegecko/tree/main/apps/desktop/benchmarks"
