@@ -13,7 +13,6 @@ import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGeckoBarClickthrough } from '~/hooks/use-gecko-bar-clickthrough';
 import { useGeckoBarState } from '~/hooks/use-gecko-bar-state';
-import { analytics } from '~/lib/analytics/posthog-analytics';
 import { useEventStore } from '~/stores/event.store';
 import { AudioVisualizer } from '../audio-visualizer';
 import {
@@ -236,11 +235,6 @@ export function GeckoBarApp() {
               }}
               onMouseEnter={() => {
                 handlers.onMouseEnter();
-                // Track hover interaction
-                analytics.track('gecko_bar_interaction', {
-                  action: 'hover',
-                  state: getBarState(),
-                });
               }}
               onMouseLeave={handlers.onMouseLeave}
               ref={hitboxRef as unknown as React.RefObject<HTMLButtonElement>}
@@ -275,11 +269,6 @@ export function GeckoBarApp() {
                 }
 
                 handlers.onClick();
-                // Track click interaction
-                analytics.track('gecko_bar_interaction', {
-                  action: 'click',
-                  state: getBarState(),
-                });
               }}
               transition={{
                 type: 'spring',

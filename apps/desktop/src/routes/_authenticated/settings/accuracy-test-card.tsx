@@ -17,6 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Gauge, Mic, RotateCcw, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { matchesModelSearch } from '~/lib/model-search';
 import {
   ACCURACY_TEST_PRESETS,
   formatLatency,
@@ -27,6 +28,7 @@ import {
 } from '~/lib/whisper-accuracy';
 import { recordingService } from '~/services/recording.service';
 import {
+  listComparisonModels,
   listWhisperModels,
   scoreWhisperModelsOnLastClip,
 } from '~/services/whisper-models.service';
@@ -51,6 +53,8 @@ type HeardModel = {
   modelName: string;
   latencyMs: number;
   available: boolean;
+  error: string | null;
+  coldMs: number | null;
   heard: string;
 };
 
@@ -103,7 +107,7 @@ const buildScoreRows = (
   const trimmed = expected.trim();
   const rows: ModelScoreRow[] = heard.map((row) => ({
     ...row,
-    result: trimmed ? scoreWhisperAccuracy(trimmed, row.heard) : null,
+    result: trimmed && row.available ? scoreWhisperAccuracy(trimmed, row.heard) : null,
   }));
 
   if (!trimmed) {
@@ -152,7 +156,10 @@ function HeardTranscript({
   );
 }
 
-export function AccuracyTestCard() {
+export function AccuracyTestCard({ modelSearch, usingNemotron }: {
+  modelSearch: string;
+  usingNemotron: boolean;
+}) {
   const recordingStatus = useEventStore((s) => s.recordingStatus);
   const phase = useDictationStore((s) => s.phase);
   const setLastAccuracy = useDictationStore((s) => s.setLastAccuracy);
@@ -160,11 +167,41 @@ export function AccuracyTestCard() {
     queryKey: ['gpu-whisper-models'],
     queryFn: listWhisperModels,
   });
-  const readyModels = useMemo(
-    () => whisperModels.filter((model) => model.status === 'ready'),
-    [whisperModels]
-  );
+  const {
+    data: comparisonModels = [],
+    isPending: comparisonModelsLoading,
+    isLoadingError: comparisonModelsError,
+  } = useQuery({
+    queryKey: ['local-comparison-models'],
+    queryFn: listComparisonModels,
+    refetchInterval: 5_000,
+  });
+  const models = useMemo(() => {
+    const installedWhisper = whisperModels
+      .filter((model) => model.status === 'ready')
+      .map((model) => ({ ...model, ready: true }));
+    return [
+      ...installedWhisper.filter((model) => model.selected).map((model) => ({ ...model, selected: !usingNemotron })),
+      ...comparisonModels.map((model) => ({ ...model, selected: usingNemotron && model.id === 'nemotron-nvfp4' })),
+      ...installedWhisper.filter((model) => !model.selected),
+    ];
+  }, [whisperModels, comparisonModels, usingNemotron]);
+  const readyModels = useMemo(() => models.filter((model) => model.ready), [models]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const readySelectedIds = useMemo(() => {
+    const readyIds = new Set(readyModels.map((model) => model.id));
+    return selectedIds.filter((id) => readyIds.has(id));
+  }, [readyModels, selectedIds]);
+  const visibleModels = models.filter((model) =>
+    matchesModelSearch(
+      modelSearch,
+      model.id,
+      modelDisplayName(model.id, model.name),
+      'status' in model ? 'Whisper' : ''
+    )
+  );
+  const readyComparisonIds = comparisonModels.filter((model) => model.ready).map((model) => model.id);
+  const baseline = whisperModels.find((model) => model.selected && model.status === 'ready');
   const initializedSelection = useRef(false);
   const capturedThisTake = useRef(false);
   const [pendingScore, setPendingScore] = useState(false);
@@ -183,7 +220,7 @@ export function AccuracyTestCard() {
   );
 
   const scoreSelectedModels = useCallback(async () => {
-    const ids = selectedIds;
+    const ids = readySelectedIds;
     if (ids.length === 0) {
       toast.error('Select at least one downloaded model');
       return;
@@ -194,7 +231,7 @@ export function AccuracyTestCard() {
       index: 1,
       total: ids.length,
       modelId: ids.at(0) ?? '',
-      modelName: 'Whisper',
+      modelName: 'Loading model',
     });
 
     try {
@@ -205,25 +242,30 @@ export function AccuracyTestCard() {
           modelName: row.modelName,
           latencyMs: row.latencyMs,
           available: row.available,
+          error: row.available ? null : row.textSnippet,
+          coldMs: row.coldMs,
           heard: row.text,
         }))
       );
     } catch (error: unknown) {
       toast.error(
-        error instanceof Error ? error.message : 'Could not score models'
+        error instanceof Error || typeof error === 'string' ? String(error) : 'Could not score models'
       );
     } finally {
       setIsScoring(false);
       setProgress(null);
     }
-  }, [selectedIds]);
+  }, [readySelectedIds]);
 
   useEffect(() => {
     if (initializedSelection.current || readyModels.length === 0) {
       return;
     }
-    initializedSelection.current = true;
-    setSelectedIds(readyModels.map((model) => model.id));
+    const defaultModel = readyModels.find((model) => model.selected) ?? readyModels[0];
+    if (defaultModel) {
+      initializedSelection.current = true;
+      setSelectedIds([defaultModel.id]);
+    }
   }, [readyModels]);
 
   useEffect(() => {
@@ -303,7 +345,7 @@ export function AccuracyTestCard() {
       await recordingService.toggleRecording(TEST_OPTIONS);
       return;
     }
-    if (selectedIds.length === 0) {
+    if (readySelectedIds.length === 0) {
       toast.error('Select at least one downloaded model');
       return;
     }
@@ -352,19 +394,30 @@ export function AccuracyTestCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Gauge className="h-5 w-5" />
-          Measure downloaded models
+          Compare models
         </CardTitle>
         <CardDescription>
-          Click once, say something, click again. Then type what you actually
-          said — scores update against that text. Use Score last recording to
-          rerun models on the previous clip without speaking again.
+          Select models, record once, and enter what you said for accuracy scores.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-sm">Models to score</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {readyComparisonIds.length > 0 ? (
+                <Button
+                  disabled={isBusy}
+                  onClick={() =>
+                    setSelectedIds(baseline ? [baseline.id, ...readyComparisonIds] : readyComparisonIds)
+                  }
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {baseline ? 'Select Whisper + alternatives' : 'Select alternatives'}
+                </Button>
+              ) : null}
               <Button
                 disabled={isBusy || readyModels.length === 0}
                 onClick={() =>
@@ -387,13 +440,14 @@ export function AccuracyTestCard() {
               </Button>
             </div>
           </div>
-          {readyModels.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              Download at least one model above, then come back to test it.
+          {comparisonModelsLoading || comparisonModelsError ? (
+            <p className="text-muted-foreground text-sm" role="status">
+              {comparisonModelsLoading ? 'Checking Qwen and Nemotron setup…' : 'Could not check Qwen and Nemotron setup.'}
             </p>
-          ) : (
+          ) : null}
+          {visibleModels.length > 0 ? (
             <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2">
-              {readyModels.map((model) => {
+              {visibleModels.map((model) => {
                 const checkboxId = `accuracy-model-${model.id}`;
                 const checked = selectedIds.includes(model.id);
                 return (
@@ -402,8 +456,9 @@ export function AccuracyTestCard() {
                     key={model.id}
                   >
                     <Checkbox
+                      aria-describedby={`${checkboxId}-status`}
                       checked={checked}
-                      disabled={isBusy}
+                      disabled={isBusy || !model.ready}
                       id={checkboxId}
                       onCheckedChange={(value) =>
                         toggleId(model.id, value === true)
@@ -414,20 +469,26 @@ export function AccuracyTestCard() {
                       htmlFor={checkboxId}
                     >
                       {modelDisplayName(model.id, model.name)}
-                      {model.selected ? (
-                        <span className="ml-2 text-muted-foreground text-xs">
-                          in use
-                        </span>
-                      ) : null}
                     </Label>
+                    <Badge
+                      className="shrink-0"
+                      id={`${checkboxId}-status`}
+                      variant={model.selected ? 'default' : 'outline'}
+                    >
+                      {model.selected ? 'In use' : model.ready ? 'Ready' : 'Setup required'}
+                    </Badge>
                   </div>
                 );
               })}
             </div>
+          ) : (
+            <p className="text-muted-foreground text-sm" role="status">
+              {modelSearch.trim() ? 'No matching models to compare.' : 'Download a Whisper model below to start a comparison.'}
+            </p>
           )}
           <p className="text-muted-foreground text-xs">
-            {selectedIds.length} selected · scored one at a time after you
-            stop
+            {readySelectedIds.length} selected · scored one at a time after you
+            stop. Warm latency is measured after one warm-up pass.
           </p>
         </div>
 
@@ -473,7 +534,7 @@ export function AccuracyTestCard() {
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={
-              readyModels.length === 0 ||
+              (!isRecording && readySelectedIds.length === 0) ||
               ((isScoring || pendingScore) && !isRecording)
             }
             onClick={() => {
@@ -491,7 +552,7 @@ export function AccuracyTestCard() {
             {buttonLabel}
           </Button>
           <Button
-            disabled={isBusy || readyModels.length === 0}
+            disabled={isBusy || readySelectedIds.length === 0}
             onClick={() => {
               void scoreSelectedModels();
             }}
@@ -533,12 +594,12 @@ export function AccuracyTestCard() {
                   row.result?.accuracyPercent === bestAccuracy ? (
                     <Badge variant="default">Most accurate</Badge>
                   ) : null}
-                  {fastestMs != null && row.latencyMs === fastestMs ? (
+                  {row.available && fastestMs != null && row.latencyMs === fastestMs ? (
                     <Badge variant="secondary">Fastest</Badge>
                   ) : null}
                 </div>
                 <div className="flex flex-wrap gap-4">
-                  {row.result ? (
+                  {row.error ? <p className="text-destructive text-sm">{row.error}</p> : row.result ? (
                     <p
                       className={cn(
                         'font-semibold tabular-nums',
@@ -552,9 +613,12 @@ export function AccuracyTestCard() {
                       Waiting for what you said
                     </p>
                   )}
-                  <p className="text-muted-foreground text-sm tabular-nums">
-                    {formatLatency(row.latencyMs)}
-                  </p>
+                  {row.available ? (
+                    <p className="text-muted-foreground text-sm tabular-nums">
+                      {formatLatency(row.latencyMs)} warm
+                      {row.coldMs != null ? ` · ${formatLatency(row.coldMs)} first run` : ''}
+                    </p>
+                  ) : null}
                   {row.result ? (
                     <p className="text-muted-foreground text-xs">
                       {row.result.substitutions} swapped · {row.result.deletions}{' '}
@@ -562,10 +626,9 @@ export function AccuracyTestCard() {
                     </p>
                   ) : null}
                 </div>
-                <HeardTranscript
-                  alignment={row.result?.alignment ?? null}
-                  heard={row.heard}
-                />
+                {row.available ? (
+                  <HeardTranscript alignment={row.result?.alignment ?? null} heard={row.heard} />
+                ) : null}
               </div>
             ))}
           </div>

@@ -155,7 +155,7 @@ pub async fn format_with_intent(
     text: &str,
     dictionary: Option<&str>,
     dev_context: Option<&str>,
-    app: Option<&tauri::AppHandle>,
+    app: &tauri::AppHandle,
 ) -> Result<String, String> {
     let profile = detect_profile(text);
     super::llama_server::polish_text_with_profile(

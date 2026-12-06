@@ -37,8 +37,6 @@ export type SettingsV1GeneralSettings = {
 };
 
 export type SettingsV1PrivacySettings = {
-  usageAnalytics: boolean;
-  crashReports: boolean; // Added in V1
   airGap: boolean; // Privacy / air-gap mode — skip updater & connectivity probes
 };
 
@@ -144,7 +142,6 @@ export type SettingsV3FeatureFlags = {
   engineLab: boolean;
   gpuWhisper: boolean;
   localLlmPolish: boolean;
-  requireAuth: boolean;
 };
 
 export type SettingsV3DictationSettings = {

@@ -1,0 +1,9 @@
+{
+  "redirects": [
+    {
+      "source": "/api/updater/:target/:version",
+      "destination": "https://github.com/Lukem121/voicegecko-releases/releases/latest/download/latest.json",
+      "permanent": false
+    }
+  ]
+}

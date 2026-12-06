@@ -1,9 +1,4 @@
 import { CopyButton } from '@acme/ui/components/copy';
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from '@acme/ui/components/ui/avatar';
 import { Button } from '@acme/ui/components/ui/button';
 import {
   Dialog,
@@ -13,17 +8,8 @@ import {
   DialogTitle,
 } from '@acme/ui/components/ui/dialog';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@acme/ui/components/ui/dropdown-menu';
-import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -39,22 +25,16 @@ import { open } from '@tauri-apps/plugin-shell';
 import type { LucideIcon } from 'lucide-react';
 import {
   BookOpen,
-  ChartBar,
-  ChevronUp,
-  CreditCard,
   ExternalLink,
   FileText,
   Gauge,
   Keyboard,
-  LogOut,
   MessageCircle,
   Mic,
   Settings2,
   Wand2,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useSignOut } from '~/hooks/auth';
-import { useAuthWithConnectivity } from '~/hooks/use-auth-with-connectivity';
 import { useUpdateStore } from '~/stores/update.store';
 
 type NavigationSubItem = {
@@ -88,11 +68,7 @@ const handleLinkClick = async (
   url: string,
   setShowSupportDialog?: (show: boolean) => void
 ) => {
-  if (url === '#plans') {
-    const websiteUrl =
-      import.meta.env.VITE_PUBLIC_VOICEGECKO_URL || 'https://www.voicegecko.dev';
-    await open(`${websiteUrl}/app/plans`);
-  } else if (url === '#support') {
+  if (url === '#support') {
     setShowSupportDialog?.(true);
   } else if (isExternalLink(url)) {
     await open(url);
@@ -130,16 +106,6 @@ const data: NavigationData = {
   ],
   navSecondary: [
     {
-      title: 'Support',
-      url: '#plans',
-      icon: CreditCard,
-    },
-    {
-      title: 'Usage',
-      url: '/usage',
-      icon: ChartBar,
-    },
-    {
       title: 'Settings',
       url: '/settings',
       icon: Settings2,
@@ -151,6 +117,8 @@ const data: NavigationData = {
       //   },
       // ],
     },
+    { title: 'Speed & accuracy', url: '/settings/engine-lab', icon: Gauge },
+    { title: 'Help & Support', url: '#support', icon: MessageCircle },
     {
       title: 'Keyboard Shortcuts',
       url: '/settings/shortcuts',
@@ -159,35 +127,15 @@ const data: NavigationData = {
   ],
 };
 
-const isDev = import.meta.env.DEV;
-
-if (isDev) {
-  data.navSecondary.splice(4, 0, {
-    title: 'Speed & accuracy',
-    url: '/settings/engine-lab',
-    icon: Gauge,
-  });
-}
-
 // Discord URL for feedback
 const DISCORD_URL = 'https://discord.gg/wfMY47mUvM';
 
 export function AppSidebar() {
-  const auth = useAuthWithConnectivity();
-  const user = auth.user;
-  const signOut = useSignOut();
   const location = useLocation();
   const [showSupportDialog, setShowSupportDialog] = useState(false);
 
   // Update availability indicator for Settings menu
   const updateAvailable = !!useUpdateStore((s) => s.availableUpdate);
-
-  const navSecondaryItems = data.navSecondary.filter((item) => {
-    if (!user && (item.url === '/usage' || item.title === 'Usage')) {
-      return false;
-    }
-    return true;
-  });
 
   return (
     <Sidebar
@@ -282,7 +230,7 @@ export function AppSidebar() {
         <SidebarGroup className="mt-auto">
           <SidebarGroupContent>
             <SidebarMenu>
-              {navSecondaryItems.map((item) => {
+              {data.navSecondary.map((item) => {
                 const isInternal = shouldUseAsChild(item.url);
                 const showExternalIcon =
                   isSpecialLink(item.url) || isExternalLink(item.url);
@@ -349,117 +297,6 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton
-                    className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-                    size="lg"
-                  >
-                    <Avatar className="h-8 w-8 rounded-lg">
-                      <AvatarImage
-                        alt={user.name ?? ''}
-                        src={user.image ?? ''}
-                      />
-                      <AvatarFallback className="rounded-lg">
-                        {user.name
-                          ? user.name
-                              .split(' ')
-                              .map((n) => n[0])
-                              .join('')
-                              .toUpperCase()
-                          : 'U'}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="grid flex-1 text-left text-sm leading-tight">
-                      <span className="truncate font-semibold">{user.name}</span>
-                      <span className="truncate text-xs">{user.email}</span>
-                    </div>
-                    <ChevronUp className="ml-auto size-4" />
-                  </SidebarMenuButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
-                  side="bottom"
-                  sideOffset={4}
-                >
-                  <DropdownMenuLabel className="p-0 font-normal">
-                    <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                      <Avatar className="h-8 w-8 rounded-lg">
-                        <AvatarImage
-                          alt={user.name ?? ''}
-                          src={user.image ?? ''}
-                        />
-                        <AvatarFallback className="rounded-lg">
-                          {user.name
-                            ? user.name
-                                .split(' ')
-                                .map((n) => n[0])
-                                .join('')
-                                .toUpperCase()
-                            : 'U'}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="grid flex-1 text-left text-sm leading-tight">
-                        <span className="truncate font-semibold">
-                          {user.name}
-                        </span>
-                        <span className="truncate text-xs">{user.email}</span>
-                      </div>
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link to="/settings">
-                      <Settings2 className="mr-2 size-4" />
-                      Settings
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={async () => {
-                      const websiteUrl =
-                        import.meta.env.VITE_PUBLIC_VOICEGECKO_URL ||
-                        'https://www.voicegecko.dev';
-                      await open(`${websiteUrl}/app/billing`);
-                    }}
-                  >
-                    <CreditCard className="mr-2 size-4" />
-                    Billing
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={signOut}>
-                    <LogOut className="mr-2 size-4" />
-                    Sign Out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <div className="flex flex-col gap-2 p-1 group-data-[collapsible=icon]:items-center">
-                <SidebarMenuButton
-                  className="cursor-pointer"
-                  onClick={() => handleLinkClick('#plans')}
-                  size="lg"
-                >
-                  <CreditCard />
-                  <span>Support Voice Gecko</span>
-                </SidebarMenuButton>
-                <SidebarMenuButton asChild size="sm">
-                  <Link search={{ redirect: null }} to="/sign-in">
-                    <LogOut />
-                    <span>Sign in</span>
-                  </Link>
-                </SidebarMenuButton>
-              </div>
-            )}
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-
       {/* Support Dialog */}
       <Dialog onOpenChange={setShowSupportDialog} open={showSupportDialog}>
         <DialogContent className="sm:max-w-md">
@@ -499,21 +336,6 @@ export function AppSidebar() {
                 with our team.
               </p>
             </div>
-            {user?.id && (
-              <div className="space-y-2">
-                <div className="font-medium text-sm">Your User ID</div>
-                <div className="flex items-center space-x-2">
-                  <div className="flex-1 rounded bg-muted p-2 font-mono text-sm">
-                    {user.id}
-                  </div>
-                  <CopyButton text={user.id} />
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  Please include this User ID when contacting support to help us
-                  assist you faster.
-                </p>
-              </div>
-            )}
           </div>
         </DialogContent>
       </Dialog>

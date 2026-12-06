@@ -1,36 +1,24 @@
 use crate::intent::profiles::IntentProfile;
+use crate::intent::llama_process::LlamaProcessManager;
+use std::sync::Arc;
 use tauri::Manager;
-
-pub async fn polish_text(text: &str) -> Result<String, String> {
-    polish_text_with_profile(text, IntentProfile::General, None, None, None).await
-}
 
 pub async fn polish_text_with_profile(
     text: &str,
     profile: IntentProfile,
     dictionary: Option<&str>,
     dev_context: Option<&str>,
-    app: Option<&tauri::AppHandle>,
+    app: &tauri::AppHandle,
 ) -> Result<String, String> {
     if profile == IntentProfile::Raw {
         return Ok(text.to_string());
     }
 
-    let url = std::env::var("VOICEGECKO_LLM_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
-
-    if url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost") {
-        if let Some(app_handle) = app {
-            if let Some(manager) =
-                app_handle.try_state::<std::sync::Arc<crate::intent::llama_process::LlamaProcessManager>>()
-            {
-                manager.ensure_running(app_handle).await?;
-                if !manager.health_check().await {
-                    return Err("Local llama-server is not healthy".into());
-                }
-            }
-        }
-    }
+    let manager = app
+        .try_state::<Arc<LlamaProcessManager>>()
+        .ok_or("Local text cleanup is unavailable")?;
+    manager.ensure_running(app).await?;
+    let url = manager.base_url();
 
     let instruction = match profile {
         IntentProfile::Developer => {
@@ -67,7 +55,12 @@ Do not wrap prose in code blocks."
         system.push_str(&ocr_symbols);
     }
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|error| error.to_string())?;
 
     let chat_body = serde_json::json!({
         "model": "local",

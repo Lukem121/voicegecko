@@ -11,6 +11,10 @@ pub struct EngineAvailability {
 pub fn evaluate(app: &AppHandle, id: EngineId) -> EngineAvailability {
     match id {
         EngineId::InsanelyFastWhisper => evaluate_gpu_whisper(app),
+        EngineId::NemotronNvfp4 => {
+            let reason = super::nemotron::unavailable_reason(app);
+            EngineAvailability { available: reason.is_none(), reason: reason.map(str::to_owned) }
+        }
     }
 }
 

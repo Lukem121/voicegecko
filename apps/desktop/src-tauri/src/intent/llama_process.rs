@@ -3,6 +3,7 @@
 use futures_util::StreamExt;
 use parking_lot::Mutex;
 use std::fs;
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +29,9 @@ impl LlamaProcessManager {
     pub fn new() -> Self {
         Self {
             child: Mutex::new(None),
-            port: DEFAULT_PORT,
+            port: TcpListener::bind(("127.0.0.1", 0))
+                .and_then(|socket| socket.local_addr())
+                .map_or(DEFAULT_PORT, |address| address.port()),
             starting: AtomicBool::new(false),
         }
     }
@@ -250,6 +253,8 @@ impl LlamaProcessManager {
 
     pub async fn health_check(&self) -> bool {
         let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(2))
             .build();
 
@@ -302,6 +307,8 @@ impl LlamaProcessManager {
         command
             .arg("--model")
             .arg(model)
+            .arg("--host")
+            .arg("127.0.0.1")
             .arg("--port")
             .arg(self.port.to_string())
             .arg("--ctx-size")
@@ -322,11 +329,11 @@ impl LlamaProcessManager {
 
         for _ in 0..60 {
             tokio::time::sleep(Duration::from_millis(500)).await;
-            if self.health_check().await {
-                return Ok(());
-            }
             if !self.is_running() {
                 return Err("llama-server exited during startup".into());
+            }
+            if self.health_check().await {
+                return Ok(());
             }
         }
 

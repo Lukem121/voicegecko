@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 
-import { analytics } from '~/lib/analytics/posthog-analytics';
-
 export const useDeleteDictation = () => {
   const queryClient = useQueryClient();
 
@@ -11,11 +9,7 @@ export const useDeleteDictation = () => {
       await invoke('delete_local_dictation', { id: input.id });
       return input;
     },
-    onSuccess: (_data, variables) => {
-      analytics.track('dictation_deleted', {
-        dictation_id: variables.id,
-        method: 'user_action',
-      });
+    onSuccess: () => {
 
       void queryClient.invalidateQueries({ queryKey: ['local-dictations'] });
     },

@@ -17,16 +17,6 @@ const VERSION_FILES = [
     getter: (content) => JSON.parse(content).version,
     category: 'app',
   },
-  // Policy file (informational)
-  {
-    name: 'Desktop policy (min supported)',
-    file: 'apps/web/src/config/desktop-policy.ts',
-    getter: (content) => {
-      const match = content.match(/MIN_SUPPORTED_DESKTOP_VERSION:\s*'([^']*)'/);
-      return match ? match[1] : null;
-    },
-    category: 'policy',
-  },
   {
     name: 'Web package.json',
     file: 'apps/web/package.json',
@@ -72,56 +62,8 @@ const VERSION_FILES = [
   },
   // Package files
   {
-    name: 'API package.json',
-    file: 'packages/api/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
-    name: 'Auth package.json',
-    file: 'packages/auth/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
-    name: 'DB package.json',
-    file: 'packages/db/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
-    name: 'Email package.json',
-    file: 'packages/email/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
-    name: 'Notifications package.json',
-    file: 'packages/notifications/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
-    name: 'Payment package.json',
-    file: 'packages/payment/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
-    name: 'Rate Limit package.json',
-    file: 'packages/rate-limit/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
     name: 'UI package.json',
     file: 'packages/ui/package.json',
-    getter: (content) => JSON.parse(content).version,
-    category: 'package',
-  },
-  {
-    name: 'Validators package.json',
-    file: 'packages/validators/package.json',
     getter: (content) => JSON.parse(content).version,
     category: 'package',
   },

@@ -102,6 +102,11 @@ export default function PrivacyPage() {
         <article className="prose prose-neutral dark:prose-invert">
           <header>
             <h1>Voice Gecko – Privacy Policy</h1>
+        <p className="my-4 rounded-md border p-4 text-sm">
+          The current desktop release runs locally without an account. References
+          to accounts and subscriptions below apply to the legacy hosted service.
+          For help with a legacy account, contact support@voicegecko.dev.
+        </p>
             <p>
               <strong>Effective date:</strong>{' '}
               <time dateTime="2025-08-17">17 August 2025</time>

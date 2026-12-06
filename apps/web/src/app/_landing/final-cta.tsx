@@ -5,24 +5,14 @@ import { cn } from '@acme/ui/lib/utils';
 import { motion } from 'motion/react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { usePostHog } from '~/hooks/use-posthog';
-import { POSTHOG_SOURCES } from '~/lib/posthog/constants';
 // import { APP_ROUTES } from '~/utils/app-routes';
 import SectionWrapper from './section-wrapper';
 import Logo from './svgs/logo';
 
 export default function FinalCtaSection() {
   const router = useRouter();
-  const { trackEvent } = usePostHog();
 
   const handleFinalCTAClick = () => {
-    trackEvent({
-      event: 'hero_cta_clicked',
-      cta_text: 'Download for Windows',
-      cta_location: 'final',
-      source: POSTHOG_SOURCES.FINAL_CTA,
-      timestamp: new Date().toISOString(),
-    });
 
     router.push('/download');
   };
@@ -66,8 +56,7 @@ export default function FinalCtaSection() {
             {/* Description */}
             <p className="mt-2 max-w-sm text-white lg:max-w-sm">
               Download Voice Gecko, speak, and get text on your clipboard —
-              without sending your voice to the cloud. Star us on GitHub or
-              Support the project if you want to help it grow.
+              without sending your voice to the cloud. Find the source on GitHub.
             </p>
 
             {/* CTA Button */}

@@ -1,3 +1,1 @@
-export default function TermsPage() {
-  return <div>TermsPage</div>;
-}
+export { default } from '../../terms/terms-of-service/page';

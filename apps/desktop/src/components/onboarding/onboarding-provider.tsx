@@ -12,7 +12,6 @@ import {
   useRef,
 } from 'react';
 
-import { analytics } from '~/lib/analytics/posthog-analytics';
 import { useSettingsStore } from '~/stores/settings.store';
 
 // Simplified types - removed complex lifecycle callbacks
@@ -195,14 +194,12 @@ export function OnboardingProvider({
 
   // Initialize only once
   const isInitializedRef = useRef(false);
-  const onboardingStartTimeRef = useRef<number>(Date.now());
 
   useEffect(() => {
     if (isInitializedRef.current) {
       return;
     }
     isInitializedRef.current = true;
-    onboardingStartTimeRef.current = Date.now();
 
     dispatch({ type: 'INITIALIZE', payload: { steps } });
 
@@ -210,8 +207,6 @@ export function OnboardingProvider({
       dispatch({ type: 'SET_CURRENT_STEP', payload: initialStepId });
     }
 
-    // Track onboarding start
-    analytics.track('onboarding_started', {});
   }, [steps, initialStepId]);
 
   // Get current step configuration
@@ -319,15 +314,7 @@ export function OnboardingProvider({
   }, [getPreviousStepId, goToStep]);
 
   const skipOnboarding = useCallback(async () => {
-    const totalTime = (Date.now() - onboardingStartTimeRef.current) / 1000;
-    const completedSteps = state.completedSteps.size;
 
-    // Track onboarding abandonment
-    analytics.track('onboarding_abandoned', {
-      last_step_id: state.currentStepId || 'unknown',
-      steps_completed: completedSteps,
-      time_spent_seconds: totalTime,
-    });
 
     await updateOnboardingCompleted(true);
     emitEvent('onboarding_skipped');
@@ -336,22 +323,10 @@ export function OnboardingProvider({
     updateOnboardingCompleted,
     emitEvent,
     navigate,
-    state.completedSteps.size,
-    state.currentStepId,
   ]);
 
   const completeOnboarding = useCallback(async () => {
-    const totalTime = (Date.now() - onboardingStartTimeRef.current) / 1000;
-    const completedSteps = state.completedSteps.size;
-    const totalSteps = steps.length;
-    const skippedSteps = totalSteps - completedSteps;
 
-    // Track onboarding completion
-    analytics.track('onboarding_completed', {
-      total_time_seconds: totalTime,
-      steps_completed: completedSteps,
-      steps_skipped: skippedSteps,
-    });
 
     await updateOnboardingCompleted(true);
     emitEvent('onboarding_completed');
@@ -360,22 +335,7 @@ export function OnboardingProvider({
     updateOnboardingCompleted,
     emitEvent,
     navigate,
-    state.completedSteps.size,
-    steps.length,
   ]);
-
-  // Step management with timing tracking
-  const stepStartTimesRef = useRef<Record<string, number>>({});
-
-  // Track step start times
-  useEffect(() => {
-    if (
-      state.currentStepId &&
-      !stepStartTimesRef.current[state.currentStepId]
-    ) {
-      stepStartTimesRef.current[state.currentStepId] = Date.now();
-    }
-  }, [state.currentStepId]);
 
   const setStepProgress = useCallback(
     (stepId: string, progress: number) => {
@@ -406,17 +366,7 @@ export function OnboardingProvider({
   const markStepCompleted = useCallback(
     (stepId: string, progress = 100) => {
       const step = steps.find((s) => s.id === stepId);
-      const stepIndex = steps.findIndex((s) => s.id === stepId);
-      const startTime = stepStartTimesRef.current[stepId];
-      const timeSpent = startTime ? (Date.now() - startTime) / 1000 : 0;
 
-      // Track step completion
-      analytics.track('onboarding_step_completed', {
-        step_id: stepId,
-        step_title: step?.title || 'Unknown Step',
-        step_index: stepIndex,
-        time_spent_seconds: timeSpent,
-      });
 
       dispatch({ type: 'MARK_STEP_COMPLETED', payload: { stepId, progress } });
       emitEvent('step_completed', { stepId, progress });

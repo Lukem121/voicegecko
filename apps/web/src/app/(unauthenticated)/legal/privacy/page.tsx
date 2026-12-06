@@ -1,3 +1,1 @@
-export default function PrivacyPage() {
-  return <div>PrivacyPage</div>;
-}
+export { default } from '../../terms/privacy-policy/page';

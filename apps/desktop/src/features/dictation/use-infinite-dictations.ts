@@ -3,7 +3,6 @@ import { invoke } from '@tauri-apps/api/core';
 import React, { useMemo } from 'react';
 
 import { useDebouncedSearch } from '~/hooks/use-debounced-search';
-import { analytics } from '~/lib/analytics/posthog-analytics';
 
 export type UseInfiniteDictationsParams = {
   limit?: number;
@@ -125,17 +124,6 @@ export const useInfiniteDictations = ({
   searchDelay = 300,
 }: UseInfiniteDictationsParams = {}) => {
   const search = useDebouncedSearch({ delay: searchDelay });
-
-  React.useEffect(() => {
-    if (search.debouncedSearchTerm) {
-      analytics.track('dictation_searched', {
-        search_term_length: search.debouncedSearchTerm.length,
-        search_type: 'local_search',
-      });
-
-      analytics.trackFeatureFirstUse('dictation_search');
-    }
-  }, [search.debouncedSearchTerm]);
 
   const infiniteQuery = useInfiniteQuery({
     queryKey: ['local-dictations', limit, search.debouncedSearchTerm],

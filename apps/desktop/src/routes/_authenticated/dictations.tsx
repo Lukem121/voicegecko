@@ -26,11 +26,9 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { DictationSkeleton } from '~/components/dictation-skeleton';
-import { FeedbackModal } from '~/components/feedback-modal';
 import { useDeleteDictation } from '~/features/dictation/use-delete-dictation';
 import { useInfiniteDictations } from '~/features/dictation/use-infinite-dictations';
 import { useInfiniteScroll } from '~/hooks/use-infinite-scroll';
-import { analytics } from '~/lib/analytics/posthog-analytics';
 
 type DictationItemData = {
   id: string;
@@ -96,7 +94,6 @@ function DictationItem({
   sectionLength,
   deletingId,
   openDropdownId,
-  handleSendFeedback,
   handleDeleteTranscript,
   setOpenDropdownId,
   isDeleting,
@@ -106,7 +103,6 @@ function DictationItem({
   sectionLength: number;
   deletingId: string | null;
   openDropdownId: string | null;
-  handleSendFeedback: (id: string, content: string) => void;
   handleDeleteTranscript: (id: string) => void;
   setOpenDropdownId: (id: string | null) => void;
   isDeleting: boolean;
@@ -167,13 +163,6 @@ function DictationItem({
                 <TooltipTrigger asChild>
                   <CopyButton
                     className="h-8 w-8 p-0"
-                    onClick={() => {
-                      analytics.track('dictation_copied', {
-                        transcript_length: item.content.length,
-                        method: 'button',
-                      });
-                      analytics.trackFeatureFirstUse('copy_dictation');
-                    }}
                     text={item.content}
                     variant="ghost"
                   />
@@ -183,25 +172,6 @@ function DictationItem({
                 </TooltipContent>
               </Tooltip>
             )}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  className="h-8 w-8 p-0"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleSendFeedback(item.id, item.content);
-                    analytics.trackFeatureFirstUse('feedback_modal');
-                  }}
-                  size="sm"
-                  variant="ghost"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>Send feedback</p>
-              </TooltipContent>
-            </Tooltip>
             <DropdownMenu
               onOpenChange={(open) => {
                 setOpenDropdownId(open ? item.id : null);
@@ -248,36 +218,12 @@ function DictationsPage() {
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
-  const [feedbackModal, setFeedbackModal] = useState<{
-    isOpen: boolean;
-    dictationId: string;
-    content: string;
-  }>({
-    isOpen: false,
-    dictationId: '',
-    content: '',
-  });
-
   const { loadMoreRef } = useInfiniteScroll({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
     threshold: 800,
   });
-
-  const handleSendFeedback = (id: string, content: string) => {
-    setFeedbackModal({
-      isOpen: true,
-      dictationId: id,
-      content,
-    });
-
-    analytics.track('feedback_submitted', {
-      type: 'dictation_quality',
-      rating: undefined,
-      has_text: content.length > 0,
-    });
-  };
 
   const handleDeleteTranscript = async (id: string) => {
     try {
@@ -321,7 +267,6 @@ function DictationsPage() {
             <DictationItem
               deletingId={deletingId}
               handleDeleteTranscript={handleDeleteTranscript}
-              handleSendFeedback={handleSendFeedback}
               index={index}
               isDeleting={isDeleting}
               item={item}
@@ -386,7 +331,6 @@ function DictationsPage() {
               className="h-8 w-8 p-0"
               onClick={() => {
                 setIsSearchExpanded(true);
-                analytics.trackFeatureFirstUse('dictation_search');
               }}
               size="sm"
               variant="ghost"
@@ -479,15 +423,6 @@ function DictationsPage() {
         </div>
       )}
 
-      {/* Feedback Modal */}
-      <FeedbackModal
-        dictationContent={feedbackModal.content}
-        dictationId={feedbackModal.dictationId}
-        isOpen={feedbackModal.isOpen}
-        onClose={() =>
-          setFeedbackModal({ isOpen: false, dictationId: '', content: '' })
-        }
-      />
     </div>
   );
 }

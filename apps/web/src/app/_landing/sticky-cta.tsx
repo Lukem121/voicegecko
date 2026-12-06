@@ -8,38 +8,19 @@ import { useRouter } from 'next/navigation';
 import GeckoInvisibleWall from 'public/assets/images/geckos/gecko-invisible-wall.png';
 import React from 'react';
 import { HiX } from 'react-icons/hi';
-import { usePostHog } from '~/hooks/use-posthog';
 // import { APP_ROUTES } from '~/utils/app-routes';
-import { POSTHOG_SOURCES } from '~/lib/posthog/constants';
 
 export default function StickyCta() {
   const [show, setShow] = React.useState(false);
   const [dismissed, setDismissed] = React.useState(false);
-  const { trackEvent } = usePostHog();
   const router = useRouter();
 
-  // asd
-
   const handleStickyCTAClick = () => {
-    trackEvent({
-      event: 'hero_cta_clicked',
-      cta_text: 'Download',
-      cta_location: 'sticky',
-      source: POSTHOG_SOURCES.STICKY_CTA,
-      timestamp: new Date().toISOString(),
-    });
 
     router.push('/download');
   };
 
   const handleDismiss = () => {
-    trackEvent({
-      event: 'modal_closed',
-      modal_name: 'sticky_cta',
-      close_method: 'x_button',
-      source: POSTHOG_SOURCES.STICKY_CTA,
-      timestamp: new Date().toISOString(),
-    });
     setDismissed(true);
   };
   React.useEffect(() => {
@@ -66,7 +47,7 @@ export default function StickyCta() {
           <div className="relative flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center sm:gap-3">
             {/* Dismiss button - positioned absolutely on mobile for better UX */}
             <button
-              aria-label="Dismiss pricing bar"
+              aria-label="Dismiss download bar"
               className="-top-1 -right-1 absolute rounded-full p-2 text-muted-foreground hover:text-foreground sm:static sm:order-last sm:rounded-md sm:px-2 sm:py-1"
               onClick={handleDismiss}
               type="button"

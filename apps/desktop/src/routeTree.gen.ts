@@ -9,32 +9,19 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as UpdateRequiredRouteImport } from './routes/update-required'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as OnboardingPushToTalkTutorialRouteImport } from './routes/onboarding/push-to-talk-tutorial'
 import { Route as OnboardingMicrophoneSetupRouteImport } from './routes/onboarding/microphone-setup'
 import { Route as OnboardingCompletionRouteImport } from './routes/onboarding/completion'
-import { Route as AuthenticatedUsageRouteImport } from './routes/_authenticated/usage'
 import { Route as AuthenticatedDictionaryRouteImport } from './routes/_authenticated/dictionary'
 import { Route as AuthenticatedDictationsRouteImport } from './routes/_authenticated/dictations'
-import { Route as unauthenticatedAuthRouteImport } from './routes/(unauthenticated)/_auth'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedSettingsShortcutsRouteImport } from './routes/_authenticated/settings/shortcuts'
 import { Route as AuthenticatedSettingsModelsRouteImport } from './routes/_authenticated/settings/models'
 import { Route as AuthenticatedSettingsEngineLabRouteImport } from './routes/_authenticated/settings/engine-lab'
-import { Route as unauthenticatedAuthVerifySuccessRouteImport } from './routes/(unauthenticated)/_auth.verify-success'
-import { Route as unauthenticatedAuthVerifyEmailRouteImport } from './routes/(unauthenticated)/_auth.verify-email'
-import { Route as unauthenticatedAuthSignUpRouteImport } from './routes/(unauthenticated)/_auth.sign-up'
-import { Route as unauthenticatedAuthSignInRouteImport } from './routes/(unauthenticated)/_auth.sign-in'
-import { Route as unauthenticatedAuthAuthenticationErrorRouteImport } from './routes/(unauthenticated)/_auth.authentication-error'
 
-const UpdateRequiredRoute = UpdateRequiredRouteImport.update({
-  id: '/update-required',
-  path: '/update-required',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
@@ -66,11 +53,6 @@ const OnboardingCompletionRoute = OnboardingCompletionRouteImport.update({
   path: '/completion',
   getParentRoute: () => OnboardingRoute,
 } as any)
-const AuthenticatedUsageRoute = AuthenticatedUsageRouteImport.update({
-  id: '/usage',
-  path: '/usage',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedDictionaryRoute = AuthenticatedDictionaryRouteImport.update({
   id: '/dictionary',
   path: '/dictionary',
@@ -80,10 +62,6 @@ const AuthenticatedDictationsRoute = AuthenticatedDictationsRouteImport.update({
   id: '/dictations',
   path: '/dictations',
   getParentRoute: () => AuthenticatedRoute,
-} as any)
-const unauthenticatedAuthRoute = unauthenticatedAuthRouteImport.update({
-  id: '/(unauthenticated)/_auth',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedSettingsIndexRoute =
   AuthenticatedSettingsIndexRouteImport.update({
@@ -109,52 +87,15 @@ const AuthenticatedSettingsEngineLabRoute =
     path: '/settings/engine-lab',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const unauthenticatedAuthVerifySuccessRoute =
-  unauthenticatedAuthVerifySuccessRouteImport.update({
-    id: '/verify-success',
-    path: '/verify-success',
-    getParentRoute: () => unauthenticatedAuthRoute,
-  } as any)
-const unauthenticatedAuthVerifyEmailRoute =
-  unauthenticatedAuthVerifyEmailRouteImport.update({
-    id: '/verify-email',
-    path: '/verify-email',
-    getParentRoute: () => unauthenticatedAuthRoute,
-  } as any)
-const unauthenticatedAuthSignUpRoute =
-  unauthenticatedAuthSignUpRouteImport.update({
-    id: '/sign-up',
-    path: '/sign-up',
-    getParentRoute: () => unauthenticatedAuthRoute,
-  } as any)
-const unauthenticatedAuthSignInRoute =
-  unauthenticatedAuthSignInRouteImport.update({
-    id: '/sign-in',
-    path: '/sign-in',
-    getParentRoute: () => unauthenticatedAuthRoute,
-  } as any)
-const unauthenticatedAuthAuthenticationErrorRoute =
-  unauthenticatedAuthAuthenticationErrorRouteImport.update({
-    id: '/authentication-error',
-    path: '/authentication-error',
-    getParentRoute: () => unauthenticatedAuthRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/onboarding': typeof OnboardingRouteWithChildren
-  '/update-required': typeof UpdateRequiredRoute
   '/dictations': typeof AuthenticatedDictationsRoute
   '/dictionary': typeof AuthenticatedDictionaryRoute
-  '/usage': typeof AuthenticatedUsageRoute
   '/onboarding/completion': typeof OnboardingCompletionRoute
   '/onboarding/microphone-setup': typeof OnboardingMicrophoneSetupRoute
   '/onboarding/push-to-talk-tutorial': typeof OnboardingPushToTalkTutorialRoute
-  '/authentication-error': typeof unauthenticatedAuthAuthenticationErrorRoute
-  '/sign-in': typeof unauthenticatedAuthSignInRoute
-  '/sign-up': typeof unauthenticatedAuthSignUpRoute
-  '/verify-email': typeof unauthenticatedAuthVerifyEmailRoute
-  '/verify-success': typeof unauthenticatedAuthVerifySuccessRoute
   '/settings/engine-lab': typeof AuthenticatedSettingsEngineLabRoute
   '/settings/models': typeof AuthenticatedSettingsModelsRoute
   '/settings/shortcuts': typeof AuthenticatedSettingsShortcutsRoute
@@ -162,19 +103,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRouteWithChildren
-  '/update-required': typeof UpdateRequiredRoute
   '/dictations': typeof AuthenticatedDictationsRoute
   '/dictionary': typeof AuthenticatedDictionaryRoute
-  '/usage': typeof AuthenticatedUsageRoute
   '/onboarding/completion': typeof OnboardingCompletionRoute
   '/onboarding/microphone-setup': typeof OnboardingMicrophoneSetupRoute
   '/onboarding/push-to-talk-tutorial': typeof OnboardingPushToTalkTutorialRoute
   '/': typeof AuthenticatedIndexRoute
-  '/authentication-error': typeof unauthenticatedAuthAuthenticationErrorRoute
-  '/sign-in': typeof unauthenticatedAuthSignInRoute
-  '/sign-up': typeof unauthenticatedAuthSignUpRoute
-  '/verify-email': typeof unauthenticatedAuthVerifyEmailRoute
-  '/verify-success': typeof unauthenticatedAuthVerifySuccessRoute
   '/settings/engine-lab': typeof AuthenticatedSettingsEngineLabRoute
   '/settings/models': typeof AuthenticatedSettingsModelsRoute
   '/settings/shortcuts': typeof AuthenticatedSettingsShortcutsRoute
@@ -184,20 +118,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/onboarding': typeof OnboardingRouteWithChildren
-  '/update-required': typeof UpdateRequiredRoute
-  '/(unauthenticated)/_auth': typeof unauthenticatedAuthRouteWithChildren
   '/_authenticated/dictations': typeof AuthenticatedDictationsRoute
   '/_authenticated/dictionary': typeof AuthenticatedDictionaryRoute
-  '/_authenticated/usage': typeof AuthenticatedUsageRoute
   '/onboarding/completion': typeof OnboardingCompletionRoute
   '/onboarding/microphone-setup': typeof OnboardingMicrophoneSetupRoute
   '/onboarding/push-to-talk-tutorial': typeof OnboardingPushToTalkTutorialRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
-  '/(unauthenticated)/_auth/authentication-error': typeof unauthenticatedAuthAuthenticationErrorRoute
-  '/(unauthenticated)/_auth/sign-in': typeof unauthenticatedAuthSignInRoute
-  '/(unauthenticated)/_auth/sign-up': typeof unauthenticatedAuthSignUpRoute
-  '/(unauthenticated)/_auth/verify-email': typeof unauthenticatedAuthVerifyEmailRoute
-  '/(unauthenticated)/_auth/verify-success': typeof unauthenticatedAuthVerifySuccessRoute
   '/_authenticated/settings/engine-lab': typeof AuthenticatedSettingsEngineLabRoute
   '/_authenticated/settings/models': typeof AuthenticatedSettingsModelsRoute
   '/_authenticated/settings/shortcuts': typeof AuthenticatedSettingsShortcutsRoute
@@ -208,18 +134,11 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/onboarding'
-    | '/update-required'
     | '/dictations'
     | '/dictionary'
-    | '/usage'
     | '/onboarding/completion'
     | '/onboarding/microphone-setup'
     | '/onboarding/push-to-talk-tutorial'
-    | '/authentication-error'
-    | '/sign-in'
-    | '/sign-up'
-    | '/verify-email'
-    | '/verify-success'
     | '/settings/engine-lab'
     | '/settings/models'
     | '/settings/shortcuts'
@@ -227,19 +146,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/onboarding'
-    | '/update-required'
     | '/dictations'
     | '/dictionary'
-    | '/usage'
     | '/onboarding/completion'
     | '/onboarding/microphone-setup'
     | '/onboarding/push-to-talk-tutorial'
     | '/'
-    | '/authentication-error'
-    | '/sign-in'
-    | '/sign-up'
-    | '/verify-email'
-    | '/verify-success'
     | '/settings/engine-lab'
     | '/settings/models'
     | '/settings/shortcuts'
@@ -248,20 +160,12 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authenticated'
     | '/onboarding'
-    | '/update-required'
-    | '/(unauthenticated)/_auth'
     | '/_authenticated/dictations'
     | '/_authenticated/dictionary'
-    | '/_authenticated/usage'
     | '/onboarding/completion'
     | '/onboarding/microphone-setup'
     | '/onboarding/push-to-talk-tutorial'
     | '/_authenticated/'
-    | '/(unauthenticated)/_auth/authentication-error'
-    | '/(unauthenticated)/_auth/sign-in'
-    | '/(unauthenticated)/_auth/sign-up'
-    | '/(unauthenticated)/_auth/verify-email'
-    | '/(unauthenticated)/_auth/verify-success'
     | '/_authenticated/settings/engine-lab'
     | '/_authenticated/settings/models'
     | '/_authenticated/settings/shortcuts'
@@ -271,19 +175,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   OnboardingRoute: typeof OnboardingRouteWithChildren
-  UpdateRequiredRoute: typeof UpdateRequiredRoute
-  unauthenticatedAuthRoute: typeof unauthenticatedAuthRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/update-required': {
-      id: '/update-required'
-      path: '/update-required'
-      fullPath: '/update-required'
-      preLoaderRoute: typeof UpdateRequiredRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/onboarding': {
       id: '/onboarding'
       path: '/onboarding'
@@ -326,13 +221,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingCompletionRouteImport
       parentRoute: typeof OnboardingRoute
     }
-    '/_authenticated/usage': {
-      id: '/_authenticated/usage'
-      path: '/usage'
-      fullPath: '/usage'
-      preLoaderRoute: typeof AuthenticatedUsageRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/dictionary': {
       id: '/_authenticated/dictionary'
       path: '/dictionary'
@@ -346,13 +234,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/dictations'
       preLoaderRoute: typeof AuthenticatedDictationsRouteImport
       parentRoute: typeof AuthenticatedRoute
-    }
-    '/(unauthenticated)/_auth': {
-      id: '/(unauthenticated)/_auth'
-      path: ''
-      fullPath: ''
-      preLoaderRoute: typeof unauthenticatedAuthRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/settings/': {
       id: '/_authenticated/settings/'
@@ -382,48 +263,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsEngineLabRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/(unauthenticated)/_auth/verify-success': {
-      id: '/(unauthenticated)/_auth/verify-success'
-      path: '/verify-success'
-      fullPath: '/verify-success'
-      preLoaderRoute: typeof unauthenticatedAuthVerifySuccessRouteImport
-      parentRoute: typeof unauthenticatedAuthRoute
-    }
-    '/(unauthenticated)/_auth/verify-email': {
-      id: '/(unauthenticated)/_auth/verify-email'
-      path: '/verify-email'
-      fullPath: '/verify-email'
-      preLoaderRoute: typeof unauthenticatedAuthVerifyEmailRouteImport
-      parentRoute: typeof unauthenticatedAuthRoute
-    }
-    '/(unauthenticated)/_auth/sign-up': {
-      id: '/(unauthenticated)/_auth/sign-up'
-      path: '/sign-up'
-      fullPath: '/sign-up'
-      preLoaderRoute: typeof unauthenticatedAuthSignUpRouteImport
-      parentRoute: typeof unauthenticatedAuthRoute
-    }
-    '/(unauthenticated)/_auth/sign-in': {
-      id: '/(unauthenticated)/_auth/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof unauthenticatedAuthSignInRouteImport
-      parentRoute: typeof unauthenticatedAuthRoute
-    }
-    '/(unauthenticated)/_auth/authentication-error': {
-      id: '/(unauthenticated)/_auth/authentication-error'
-      path: '/authentication-error'
-      fullPath: '/authentication-error'
-      preLoaderRoute: typeof unauthenticatedAuthAuthenticationErrorRouteImport
-      parentRoute: typeof unauthenticatedAuthRoute
-    }
   }
 }
 
 interface AuthenticatedRouteChildren {
   AuthenticatedDictationsRoute: typeof AuthenticatedDictationsRoute
   AuthenticatedDictionaryRoute: typeof AuthenticatedDictionaryRoute
-  AuthenticatedUsageRoute: typeof AuthenticatedUsageRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedSettingsEngineLabRoute: typeof AuthenticatedSettingsEngineLabRoute
   AuthenticatedSettingsModelsRoute: typeof AuthenticatedSettingsModelsRoute
@@ -434,7 +279,6 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedDictationsRoute: AuthenticatedDictationsRoute,
   AuthenticatedDictionaryRoute: AuthenticatedDictionaryRoute,
-  AuthenticatedUsageRoute: AuthenticatedUsageRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedSettingsEngineLabRoute: AuthenticatedSettingsEngineLabRoute,
   AuthenticatedSettingsModelsRoute: AuthenticatedSettingsModelsRoute,
@@ -462,31 +306,9 @@ const OnboardingRouteWithChildren = OnboardingRoute._addFileChildren(
   OnboardingRouteChildren,
 )
 
-interface unauthenticatedAuthRouteChildren {
-  unauthenticatedAuthAuthenticationErrorRoute: typeof unauthenticatedAuthAuthenticationErrorRoute
-  unauthenticatedAuthSignInRoute: typeof unauthenticatedAuthSignInRoute
-  unauthenticatedAuthSignUpRoute: typeof unauthenticatedAuthSignUpRoute
-  unauthenticatedAuthVerifyEmailRoute: typeof unauthenticatedAuthVerifyEmailRoute
-  unauthenticatedAuthVerifySuccessRoute: typeof unauthenticatedAuthVerifySuccessRoute
-}
-
-const unauthenticatedAuthRouteChildren: unauthenticatedAuthRouteChildren = {
-  unauthenticatedAuthAuthenticationErrorRoute:
-    unauthenticatedAuthAuthenticationErrorRoute,
-  unauthenticatedAuthSignInRoute: unauthenticatedAuthSignInRoute,
-  unauthenticatedAuthSignUpRoute: unauthenticatedAuthSignUpRoute,
-  unauthenticatedAuthVerifyEmailRoute: unauthenticatedAuthVerifyEmailRoute,
-  unauthenticatedAuthVerifySuccessRoute: unauthenticatedAuthVerifySuccessRoute,
-}
-
-const unauthenticatedAuthRouteWithChildren =
-  unauthenticatedAuthRoute._addFileChildren(unauthenticatedAuthRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   OnboardingRoute: OnboardingRouteWithChildren,
-  UpdateRequiredRoute: UpdateRequiredRoute,
-  unauthenticatedAuthRoute: unauthenticatedAuthRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

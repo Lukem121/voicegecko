@@ -1,9 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useReducer } from 'react';
 
 import { useEventStore } from '~/stores/event.store';
 import { useGeckoBarNotificationStore } from '~/stores/gecko-bar-notification.store';
-import { trpc } from '~/trpc';
 
 // State machine for gecko bar display
 export type GeckoBarDisplayMode =
@@ -22,7 +20,7 @@ export type GeckoBarDisplayState = {
 };
 
 type DisplayAction =
-  | { type: 'HOVER_START'; canTranscribe: boolean }
+  | { type: 'HOVER_START' }
   | { type: 'HOVER_END' }
   | { type: 'NOTIFICATION_START'; message: string }
   | { type: 'NOTIFICATION_END' }
@@ -63,13 +61,11 @@ const createTranscribingState = (): GeckoBarDisplayState => ({
   tooltipMessage: '',
 });
 
-const createHoverState = (canTranscribe: boolean): GeckoBarDisplayState => ({
+const createHoverState = (): GeckoBarDisplayState => ({
   mode: 'hover',
   isExpanded: true,
   showTooltip: true,
-  tooltipMessage: canTranscribe
-    ? 'Click to start dictating'
-    : 'Usage limit reached',
+  tooltipMessage: 'Click to start dictating',
 });
 
 const createPassthroughState = (message: string): GeckoBarDisplayState => ({
@@ -115,7 +111,7 @@ function displayReducer(
     case 'HOVER_START':
       return isHighPriorityState(state.mode)
         ? state
-        : createHoverState(action.canTranscribe);
+        : createHoverState();
 
     case 'HOVER_END':
       return state.mode === 'hover' ? createIdleState() : state;
@@ -164,15 +160,6 @@ export function useGeckoBarDisplayState(
     eventState.isTranscribing()
   );
 
-  // Usage status
-  const { data: usageStatus } = useQuery({
-    ...trpc.usage.getStatus.queryOptions(),
-    refetchInterval: 30_000,
-  });
-
-  // Check usage limits (auth is now enforced at service level)
-  const canTranscribe = !usageStatus || usageStatus.canTranscribe;
-
   // Helper functions for state management
   const handleHighPriorityStates = useCallback((): boolean => {
     if (notification) {
@@ -202,11 +189,11 @@ export function useGeckoBarDisplayState(
 
   const handleHoverState = useCallback((): boolean => {
     if (isHovered && !isLoading) {
-      dispatch({ type: 'HOVER_START', canTranscribe });
+      dispatch({ type: 'HOVER_START' });
       return true;
     }
     return false;
-  }, [isHovered, isLoading, canTranscribe]);
+  }, [isHovered, isLoading]);
 
   const handleStateCleanup = useCallback((): void => {
     if (state.mode === 'notification' && !notification) {
