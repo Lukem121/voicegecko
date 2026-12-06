@@ -50,13 +50,21 @@ gh release upload $tag @assetPaths --repo $repo --clobber
 if ($LASTEXITCODE -ne 0) { throw "Could not upload release assets for $tag" }
 
 if ($TagSuffix -eq '-update') {
+  # GitHub can normalize the name of an uploaded file (for example, spaces become dots).
+  $releaseJson = gh release view $tag --repo $repo --json assets
+  if ($LASTEXITCODE -ne 0) { throw "Could not verify the published assets for $tag" }
+  $published = @((ConvertFrom-Json -InputObject ($releaseJson -join "`n")).assets | Where-Object {
+    $_.name -like ('*_{0}_x64*.msi' -f $version) -and $_.size -eq $installer.Length
+  })
+  if ($published.Count -ne 1 -or !$published[0].url.StartsWith("https://github.com/$repo/releases/download/$tag/")) {
+    throw "Could not identify the published download URL for $($installer.Name)"
+  }
   $manifestDir = Join-Path ([IO.Path]::GetTempPath()) ("voicegecko-release-" + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $manifestDir | Out-Null
   $manifestPath = Join-Path $manifestDir 'latest.json'
   try {
     $signature = (Get-Content -LiteralPath $signaturePath -Raw).Trim()
     if (!$signature) { throw "The update signature is empty" }
-    $assetName = [Uri]::EscapeDataString($installer.Name)
     $manifest = @{
       version = $version
       notes = $ReleaseNotes
@@ -64,7 +72,7 @@ if ($TagSuffix -eq '-update') {
       platforms = @{
         'windows-x86_64' = @{
           signature = $signature
-          url = "https://github.com/$repo/releases/download/$tag/$assetName"
+          url = $published[0].url
         }
       }
     } | ConvertTo-Json -Depth 5
