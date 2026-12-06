@@ -33,7 +33,7 @@ def listen_port():
 
 
 @contextmanager
-def nemo_runner(root, model, language):
+def nemo_runner(root, model, language, draft_model):
     variant = {"nemotron-iq4-nl": "IQ4_NL", "nemotron-nvfp4": "NVFP4"}[model]
     model_dir = root / "nemotron"
     decoder = model_dir / f"{NEMOTRON_PREFIX}-{variant}.gguf"
@@ -73,10 +73,13 @@ def nemo_runner(root, model, language):
     env = {**os.environ, "NEMO_SPEECH_HTTP_API_KEY": token}
     args = [
         str(runtime), "serve", "--host", "127.0.0.1", "--port", str(port),
-        "--asr-model", str(decoder), "--asr.salm.encoder_path", str(encoder),
+        "--device", "cuda:0", "--asr-model", str(decoder),
+        "--asr.salm.encoder_path", str(encoder),
         "--asr.salm.max_sequences", "1", "--asr.salm.max_context", "4096",
         "--asr.salm.n_batch", "512", "--asr.salm.encoder_max_batch", "4",
     ]
+    if draft_model is not None:
+        args += ["--asr.salm.dflash_path", str(draft_model.resolve(strict=True))]
     with tempfile.TemporaryFile() as log, subprocess.Popen(
         args, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         cwd=runtime.parent, env=env, creationflags=NO_WINDOW,
@@ -178,6 +181,8 @@ def benchmark(transcribe, corpus, repeats):
             if (audio.getnchannels(), audio.getframerate(), audio.getsampwidth()) != (1, 16000, 2):
                 raise ValueError(f"Expected 16 kHz mono PCM16 WAV: {wav}")
             duration = audio.getnframes() / audio.getframerate()
+        if not duration:
+            raise ValueError(f"Audio is empty: {wav}")
         attempts = [measure(transcribe, wav) for _ in range(repeats)]
         reference = words(clip["text"])
         results.append({
@@ -205,6 +210,7 @@ def main():
     parser.add_argument("--language", default="en")
     parser.add_argument("--whisper-exe", type=Path)
     parser.add_argument("--whisper-model", type=Path)
+    parser.add_argument("--draft-model", type=Path, help="Optional Nemotron DFlash2 GGUF")
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--wav", type=Path)
     inputs.add_argument("--corpus", type=Path)
@@ -212,7 +218,12 @@ def main():
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error("--repeats must be positive")
-    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")
+    if args.draft_model and not args.model.startswith("nemotron-"):
+        parser.error("--draft-model requires a Nemotron decoder")
+    os.environ.update(
+        HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
+        GRADIO_ANALYTICS_ENABLED="False",
+    )
     output = sys.stdout
     # Keep upstream loader logs out of the machine-readable stdout stream.
     with redirect_stdout(sys.stderr):
@@ -222,7 +233,7 @@ def main():
         elif args.model == "qwen3-asr-1.7b":
             runner = qwen_runner(args.model_root, args.language)
         else:
-            runner = nemo_runner(args.model_root, args.model, args.language)
+            runner = nemo_runner(args.model_root, args.model, args.language, args.draft_model)
         with runner as transcribe:
             ready_ms = round((time.perf_counter() - start) * 1000)
             if args.wav:
@@ -235,8 +246,14 @@ def main():
             warmup = measure(transcribe, warmup_wav)
             result = (measure(transcribe, warmup_wav) if args.wav
                       else benchmark(transcribe, args.corpus, args.repeats))
-    print(json.dumps({"model": args.model, "readyMs": ready_ms,
-                      "firstInferenceMs": warmup["latencyMs"], **result}, ensure_ascii=True), file=output)
+    report = {
+        "model": args.model,
+        "draftModel": args.draft_model.name if args.draft_model else None,
+        "readyMs": ready_ms,
+        "firstInferenceMs": warmup["latencyMs"],
+        **result,
+    }
+    print(json.dumps(report, ensure_ascii=True), file=output)
 
 
 if __name__ == "__main__":

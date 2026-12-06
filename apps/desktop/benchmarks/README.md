@@ -61,5 +61,16 @@ the ratio of transcription time to audio duration, aggregate word error rate,
 and all transcripts. Aggregate WER divides total edits by total reference
 words. The normalizer ignores case and punctuation, so use the raw
 transcripts to judge formatting, names, commands and numbers. Run the models
-one at a time with other GPU workloads idle. A small public corpus is a smoke
-test. Record your own dictation sample to guide the model you use daily.
+one at a time with other GPU workloads idle.
+
+To reproduce the 12-clip public smoke test, run
+`apps/desktop/benchmarks/scripts/prepare-smoke-corpus.ps1` with FFmpeg installed.
+Set `$corpus = "$root/librispeech-smoke/truth.json"` and run the commands above
+with `--repeats 5`. The clips come from the [LibriSpeech development subset](https://huggingface.co/datasets/hf-internal-testing/librispeech_asr_dummy),
+licensed [CC BY 4.0](https://www.openslr.org/12/). Record your own dictation
+sample to guide the model you use daily.
+
+Nemotron uses its built-in multi-token predictor by default. To test NVIDIA's
+optional DFlash2 draft on the same corpus, download its GGUF from the NVIDIA
+model repository and pass its path with `--draft-model`. Compare accuracy
+and warm latency before choosing either configuration.
