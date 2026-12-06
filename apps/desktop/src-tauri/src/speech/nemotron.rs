@@ -154,13 +154,15 @@ fn ensure_runner<'a>(
         whisper_sidecar::invalidate_server();
         let (command, draft) = model_lab::runtime_command(app, model, model == NVFP4_ID)?;
         let started = Runner::start(command, model, draft).or_else(|error| {
-            if !draft {
+            if !draft && !error.starts_with("Nemotron worker closed its output") {
                 return Err(error);
             }
             log::warn!(
-                "Nemotron DFlash2 failed to start, retrying with built-in decoding: {error}"
+                "Nemotron failed to start (DFlash2: {draft}), retrying with built-in decoding: {error}"
             );
-            start_builtin(app, model)
+            start_builtin(app, model).map_err(|retry_error| {
+                format!("Nemotron could not start after a retry: {retry_error}")
+            })
         })?;
         return Ok(runner.insert(started));
     }
@@ -186,14 +188,15 @@ pub fn transcribe(
         Err(error) if error.starts_with("Nemotron: NeMo HTTP 4") => Err(error),
         Err(error) => {
             gpu.take();
-            if !draft {
-                return Err(error);
-            }
             log::warn!(
-                "Nemotron DFlash2 inference failed, retrying with built-in decoding: {error}"
+                "Nemotron inference failed (DFlash2: {draft}), restarting with built-in decoding: {error}"
             );
-            let mut runner = start_builtin(app, model)?;
-            let text = runner.transcribe(audio, options)?;
+            let mut runner = start_builtin(app, model).map_err(|retry_error| {
+                format!("Nemotron could not restart: {retry_error}")
+            })?;
+            let text = runner.transcribe(audio, options).map_err(|retry_error| {
+                format!("Nemotron could not transcribe the recording after restarting: {retry_error}")
+            })?;
             *gpu = Some(runner);
             Ok(text)
         }
@@ -269,7 +272,14 @@ impl Runner {
             .map_err(|error| error.to_string())?
             == 0
         {
-            return Err("Nemotron stopped responding".into());
+            let reason = self
+                .child
+                .try_wait()
+                .ok()
+                .flatten()
+                .map(|status| format!(" ({status})"))
+                .unwrap_or_default();
+            return Err(format!("Nemotron worker closed its output{reason}"));
         }
         let reply: Reply = serde_json::from_str(&line)
             .map_err(|error| format!("Invalid Nemotron response: {error}"))?;
