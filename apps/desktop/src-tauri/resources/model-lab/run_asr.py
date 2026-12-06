@@ -117,8 +117,10 @@ def qwen_runner(root, language):
     )
 
     def transcribe(wav):
-        # Pass the exact same WAV through Qwen's upstream preprocessing.
-        return qwen.transcribe(audio=str(wav), language={"en": "English"}.get(language, language))[0].text.strip()
+        result = qwen.transcribe(
+            audio=str(wav), language={"en": "English"}.get(language, language)
+        )
+        return result[0].text.strip()
 
     yield transcribe
 

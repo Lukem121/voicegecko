@@ -456,7 +456,7 @@ impl DictationSessionManager {
             text,
             dictionary.as_deref(),
             dev_context.as_deref(),
-            Some(app),
+            app,
         )
         .await
         .unwrap_or_else(|_| text.to_string())

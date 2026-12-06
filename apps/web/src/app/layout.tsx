@@ -2,7 +2,7 @@ import { Toaster } from '@acme/ui/components/ui/sonner';
 import { ThemeProvider } from '@acme/ui/components/ui/theme';
 import { cn } from '@acme/ui/lib/utils';
 import type { Metadata, Viewport } from 'next';
-import { roobert } from './fonts';
+import { plusJakartaSans, roobert } from './fonts';
 
 import '@acme/ui/globals.css';
 
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     siteName: 'VoiceGecko',
     images: [
       {
-        url: 'https://www.voicegecko.dev/opengraph-image', // update with your OG image
+        url: 'https://www.voicegecko.dev/opengraph-image.jpg', // update with your OG image
         width: 1200,
         height: 630,
         alt: 'VoiceGecko App Preview',
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
     title: 'VoiceGecko | Free Open Source Local Voice-to-Text',
     description:
       'Free and open source desktop dictation. Speech runs 100% locally — transcripts stay on your device.',
-    images: ['https://www.voicegecko.dev/opengraph-image'], // update with your image
+    images: ['https://www.voicegecko.dev/opengraph-image.jpg'], // update with your image
   },
 };
 
@@ -52,7 +52,8 @@ export default function RootLayout(props: { children: React.ReactNode }) {
       <body
         className={cn(
           'min-h-screen bg-background font-sans text-foreground antialiased',
-                  roobert.variable
+          plusJakartaSans.variable,
+          roobert.variable
         )}
       >
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>

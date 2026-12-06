@@ -29,7 +29,10 @@ if ($Models -contains 'Qwen') {
   )
   Invoke-Checked uv @('pip', 'install', '--python', $python, '--index-url',
     'https://download.pytorch.org/whl/cu128', 'torch==2.9.1+cu128')
-  Invoke-Checked uv @('pip', 'install', '--python', $python, 'qwen-asr==0.0.6')
+  # Install the inference dependencies without the model's demo web applications.
+  Invoke-Checked uv @('pip', 'install', '--python', $python, 'transformers==4.57.6',
+    'accelerate==1.12.0', 'nagisa==0.2.11', 'librosa', 'soundfile')
+  Invoke-Checked uv @('pip', 'install', '--python', $python, '--no-deps', 'qwen-asr==0.0.6')
   Invoke-Checked $python @('-c', 'import torch, qwen_asr; assert torch.cuda.is_available(), "CUDA PyTorch could not see the GPU"')
 }
 
