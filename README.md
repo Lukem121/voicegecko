@@ -5,7 +5,7 @@
 
 Instant voice-to-text dictation for desktop — free and open source.
 
-Press a shortcut, speak, get text on your clipboard. The desktop app uses Whisper locally. Transcripts stay on your device.
+Press a shortcut, speak, get text on your clipboard. Speech recognition runs on your device, and transcripts stay there.
 
 | | |
 |---|---|
@@ -22,7 +22,7 @@ Most people should install a release build — no Node, Rust, or database setup.
 2. Install the Windows `.msi` from the newest Full release.
 3. On first launch, speech models download once — then dictation works offline
 
-The app is free and runs without an account.
+Every desktop feature is free. The app runs without an account, subscription, or hosted database.
 
 ## Privacy
 
@@ -76,4 +76,4 @@ Sponsored by [**Social Fetch**](https://www.socialfetch.dev/) — social media s
 
 ## License
 
-[MIT](LICENSE) © Social Freak Limited (trading as Voice Gecko)
+[MIT](LICENSE) © Social Freak Limited (trading as Voice Gecko). Third-party speech models and dependencies retain their own licenses. See the [model guide](apps/desktop/benchmarks/README.md).

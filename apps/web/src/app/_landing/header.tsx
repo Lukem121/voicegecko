@@ -11,11 +11,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@acme/ui/components/ui/popover';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@acme/ui/components/ui/tooltip';
 import { cn } from '@acme/ui/lib/utils';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -29,7 +24,6 @@ type NavLink = {
   href: string;
   label: string;
   external?: boolean;
-  tooltip?: string;
   icon?: 'github' | 'discord';
 };
 
@@ -40,8 +34,7 @@ export default function Header() {
   const navigationLinks: NavLink[] = [
     {
       href: APP_ROUTES.MARKETING.PRICING,
-      label: 'Pricing',
-      tooltip: 'ITS FREE',
+      label: 'Free & open source',
     },
     {
       href: APP_ROUTES.SOCIALS.GITHUB,
@@ -88,24 +81,12 @@ export default function Header() {
       );
     }
 
-    const inner = (
+    return (
       <Link className={className} href={link.href}>
         {content}
       </Link>
     );
 
-    if (!link.tooltip) {
-      return inner;
-    }
-
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>{inner}</TooltipTrigger>
-        <TooltipContent className="max-w-xs text-center" sideOffset={8}>
-          {link.tooltip}
-        </TooltipContent>
-      </Tooltip>
-    );
   };
 
   return (
@@ -212,7 +193,6 @@ export default function Header() {
                             href={link.href}
                                             >
                             {link.label}
-                            {link.tooltip ? ' (free)' : null}
                           </NavigationMenuLink>
                         )}
                       </NavigationMenuItem>

@@ -9,7 +9,7 @@ const repository = 'https://github.com/Lukem121/voicegecko';
 const features = ['Unlimited dictation', 'Global keyboard shortcuts', 'Custom dictionary and dictation history'];
 
 export const metadata: Metadata = {
-  title: 'Pricing — VoiceGecko',
+  title: 'Free and open source — VoiceGecko',
   description: 'The full VoiceGecko desktop app is free and open source. No account required.',
 };
 
@@ -54,8 +54,8 @@ export default function PricingPage() {
             <dd className="mt-2 text-muted-foreground text-sm">Yes. Once your model is installed, speech recognition runs on your computer.</dd>
           </div>
           <div className="rounded-xl border border-border/70 bg-card p-5">
-            <dt className="font-semibold">Where can I ask about an existing payment?</dt>
-            <dd className="mt-2 text-muted-foreground text-sm"><Link className="text-foreground underline underline-offset-4" href="/contact">Contact support</Link> for help with an existing payment.</dd>
+            <dt className="font-semibold">Can I build it myself?</dt>
+            <dd className="mt-2 text-muted-foreground text-sm">Yes. The source and build instructions are available on GitHub under the MIT license.</dd>
           </div>
         </dl>
       </section>

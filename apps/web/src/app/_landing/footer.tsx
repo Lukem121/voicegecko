@@ -48,7 +48,7 @@ const footerSections: FooterSection[] = [
     title: 'Product',
     links: [
       { name: 'Download', href: APP_ROUTES.MARKETING.DOWNLOAD },
-      { name: 'Pricing', href: APP_ROUTES.MARKETING.PRICING },
+      { name: 'Free & open source', href: APP_ROUTES.MARKETING.PRICING },
       { name: 'Blog', href: APP_ROUTES.MARKETING.BLOG },
     ],
   },
@@ -56,9 +56,6 @@ const footerSections: FooterSection[] = [
     title: 'Support',
     links: [
       { name: 'Contact', href: APP_ROUTES.MARKETING.CONTACT },
-      { name: 'Sales', href: 'mailto:support@voicegecko.dev' },
-      { name: 'Careers', href: 'mailto:support@voicegecko.dev' },
-
     ],
   },
   {

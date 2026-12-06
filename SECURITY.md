@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are applied to the latest `main` branch of this repository and to the hosted service at [voicegecko.dev](https://www.voicegecko.dev).
+Security fixes are applied to the latest `main` branch of this repository. Desktop releases are published on [GitHub](https://github.com/Lukem121/voicegecko-releases/releases).
 
 ## Reporting a vulnerability
 
@@ -21,7 +21,7 @@ Community conduct is covered by our [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Secrets and credentials
 
 - Never commit `.env` files or private keys. Example env files must use placeholders only.
-- Official release signing keys, Stripe live keys, and similar secrets belong in GitHub Actions secrets / your local environment — not in the repository.
+- Official release signing keys and other private credentials belong in GitHub Actions secrets or your local environment.
 - Before making this repository public, scan full history with `gitleaks detect`. Known intentional placeholders (`sk_test_placeholder`, `sk-your-key-here`) are allowlisted in [`.gitleaks.toml`](.gitleaks.toml).
 - Treat any secret that ever appeared in git history as compromised — rotate it even if it was later removed from the tree.
 

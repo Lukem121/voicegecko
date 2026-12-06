@@ -4,8 +4,6 @@
   "version": "0.0.1",
   "type": "module",
   "exports": {
-    "./redirection": "./src/redirection.ts",
-    "./use-redirection": "./src/use-redirection.ts",
     "./lib/*": "./src/lib/*.ts"
   },
   "scripts": {

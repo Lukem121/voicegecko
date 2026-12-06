@@ -6,6 +6,3 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/Lukem121/voicegecko/blob/main/SECURITY.md
     about: Report security issues privately — do not open a public issue
-  - name: Optional Support
-    url: https://www.voicegecko.dev/pricing
-    about: Fund development with optional $5.99/mo Support (same product as Free)

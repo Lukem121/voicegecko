@@ -1,6 +1,6 @@
 'use client';
 import { useIsMobile } from '@acme/ui/hooks/use-mobile';
-import VideoWithPoster from '~/components/video/video-with-poster';
+import Image from 'next/image';
 import GeckoWithCursorTracking from './gecko-with-cursor-tracking';
 import SectionWrapper from './section-wrapper';
 
@@ -20,11 +20,13 @@ export default function AppScreenshotSection() {
           }}
         />
         <div className="relative overflow-hidden rounded-xl border bg-card shadow-2xl ring-1 ring-black/5">
-          <VideoWithPoster
-            className="aspect-[16/9]"
-            posterAlt="VoiceGecko desktop app showing the dictation interface"
-            posterSrc="/assets/images/app-screenshots/light-recording.png"
-            videoUrl="https://d3m1o0v7ywfar9.cloudfront.net/0901(6).mp4"
+          <Image
+            alt="VoiceGecko desktop app showing the dictation interface"
+            className="aspect-video w-full object-cover object-top"
+            height={900}
+            priority
+            src="/assets/images/app-screenshots/light-recording.png"
+            width={1600}
           />
         </div>
       </div>

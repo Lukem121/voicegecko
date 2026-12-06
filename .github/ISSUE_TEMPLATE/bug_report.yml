@@ -15,8 +15,6 @@ body:
         - Desktop app
         - Web app
         - Dictation / transcription
-        - Auth / account
-        - Billing / Support plan
         - Docs / repo
         - Other
     validations:
