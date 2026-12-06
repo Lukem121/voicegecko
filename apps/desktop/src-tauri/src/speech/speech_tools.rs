@@ -196,10 +196,10 @@ pub struct SpeechTools {
 
 #[derive(Serialize)]
 pub struct SpeechOptions {
-    language: Option<String>,
-    instruction: Option<String>,
-    timestamps: bool,
-    speakers: bool,
+    pub(super) language: Option<String>,
+    pub(super) instruction: Option<String>,
+    pub(super) timestamps: bool,
+    pub(super) speakers: bool,
 }
 
 #[derive(Deserialize, Serialize)]

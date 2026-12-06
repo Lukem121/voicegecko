@@ -1384,6 +1384,7 @@ name = "desktop"
 version = "2.0.5"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "cpal",
  "crossbeam-channel",
@@ -1396,6 +1397,7 @@ dependencies = [
  "once_cell",
  "parking_lot",
  "rdev",
+ "regex",
  "reqwest 0.12.20",
  "ringbuf",
  "rodio",

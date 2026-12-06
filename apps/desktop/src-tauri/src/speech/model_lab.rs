@@ -44,6 +44,36 @@ pub fn nemo_executable(root: &Path) -> PathBuf {
     root.join(NEMO_EXE)
 }
 
+pub struct NemotronFiles {
+    pub executable: PathBuf,
+    pub decoder: PathBuf,
+    pub encoder: PathBuf,
+    pub draft: Option<PathBuf>,
+}
+
+pub fn nemotron_files(root: &Path, id: &str, use_draft: bool) -> Option<NemotronFiles> {
+    let (variant, bytes) = match id {
+        IQ4_ID => ("IQ4_NL", 20_352_805_856),
+        NVFP4_ID => ("NVFP4", 22_765_076_480),
+        _ => return None,
+    };
+    let decoder = format!("nemotron/{NEMOTRON}-{variant}.gguf");
+    let encoder = format!("nemotron/{NEMOTRON}-Encoder-F16.gguf");
+    let executable = nemo_executable(root);
+    if !executable.is_file()
+        || !complete(root, &decoder, bytes)
+        || !complete(root, &encoder, 1_670_410_080)
+    {
+        return None;
+    }
+    Some(NemotronFiles {
+        executable,
+        decoder: root.join(decoder),
+        encoder: root.join(encoder),
+        draft: if use_draft { draft_model(root) } else { None },
+    })
+}
+
 fn runner_path(app: &AppHandle) -> PathBuf {
     let resource = app
         .path()
@@ -78,38 +108,22 @@ pub fn list_comparison_models(app: AppHandle) -> Vec<ComparisonModel> {
     MODELS
         .iter()
         .map(|&(id, name)| {
-            let ready = runtime_ready
-                && match id {
-                    "qwen3-asr-1.7b" => {
-                        root.join("qwen-runtime/Lib/site-packages/qwen_asr")
+            let ready = match id {
+                "qwen3-asr-1.7b" => {
+                    runtime_ready
+                        && root
+                            .join("qwen-runtime/Lib/site-packages/qwen_asr")
                             .is_dir()
-                            && root.join("qwen/config.json").is_file()
-                            && complete(
-                                &root,
-                                "qwen/model-00001-of-00002.safetensors",
-                                4_220_320_824,
-                            )
-                            && complete(&root, "qwen/model-00002-of-00002.safetensors", 478_200_688)
-                    }
-                    _ => {
-                        let (variant, bytes) = if id == "nemotron-iq4-nl" {
-                            ("IQ4_NL", 20_352_805_856)
-                        } else {
-                            ("NVFP4", 22_765_076_480)
-                        };
-                            nemo_executable(&root).is_file()
-                            && complete(
-                                &root,
-                                &format!("nemotron/{NEMOTRON}-Encoder-F16.gguf"),
-                                1_670_410_080,
-                            )
-                            && complete(
-                                &root,
-                                &format!("nemotron/{NEMOTRON}-{variant}.gguf"),
-                                bytes,
-                            )
-                    }
-                };
+                        && root.join("qwen/config.json").is_file()
+                        && complete(
+                            &root,
+                            "qwen/model-00001-of-00002.safetensors",
+                            4_220_320_824,
+                        )
+                        && complete(&root, "qwen/model-00002-of-00002.safetensors", 478_200_688)
+                }
+                _ => nemotron_files(&root, id, false).is_some(),
+            };
             ComparisonModel { id, name, ready }
         })
         .collect()
@@ -133,7 +147,9 @@ pub fn nvfp4_ready(app: &AppHandle) -> bool {
 }
 
 pub fn comparison_ready(app: &AppHandle, id: &str) -> bool {
-    list_comparison_models(app.clone()).iter().any(|model| model.id == id && model.ready)
+    list_comparison_models(app.clone())
+        .iter()
+        .any(|model| model.id == id && model.ready)
 }
 
 fn draft_model(root: &Path) -> Option<PathBuf> {
@@ -152,7 +168,11 @@ pub fn runtime_command(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    command.arg(runner_path(app)).arg(id).arg("--model-root").arg(&root);
+    command
+        .arg(runner_path(app))
+        .arg(id)
+        .arg("--model-root")
+        .arg(&root);
     let draft = if use_draft { draft_model(&root) } else { None };
     if let Some(draft_model) = &draft {
         command.arg("--draft-model").arg(draft_model);
@@ -167,7 +187,9 @@ fn run_comparison(
     use_draft: bool,
 ) -> Result<ComparisonOutput, String> {
     let (mut command, _) = runtime_command(app, id, use_draft)?;
-    let output = command.arg("--wav").arg(wav)
+    let output = command
+        .arg("--wav")
+        .arg(wav)
         .output()
         .map_err(|error| format!("Could not start the local speech runtime: {error}"))?;
     if !output.status.success() {
