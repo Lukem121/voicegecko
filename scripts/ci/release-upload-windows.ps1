@@ -30,8 +30,18 @@ if (-not (Test-Path -LiteralPath $signaturePath -PathType Leaf)) {
   throw "The update signature for $($installer.Name) is missing"
 }
 
-gh release view $tag --repo $repo 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
+# Windows PowerShell converts native stderr into errors even when redirected.
+try {
+  $ErrorActionPreference = 'Continue'
+  $lookup = gh release view $tag --repo $repo 2>&1
+  $lookupExit = $LASTEXITCODE
+} finally {
+  $ErrorActionPreference = 'Stop'
+}
+if ($lookupExit -ne 0) {
+  if (($lookup -join "`n") -notmatch 'release not found') {
+    throw "Could not check for existing release $tag"
+  }
   gh release create $tag --repo $repo --title $title --notes $ReleaseNotes --latest=false
   if ($LASTEXITCODE -ne 0) { throw "Could not create release $tag" }
 }
