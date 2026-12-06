@@ -19,9 +19,10 @@ export default function DownloadButton() {
           'text-white',
           'px-3 py-2 text-sm md:px-6 md:py-3 md:text-base'
         )}
-        href={APP_ROUTES.MARKETING.DOWNLOAD}
+        href="#windows-installer"
       >
-        Let's go!
+        <FaWindows aria-hidden className="hidden h-4 w-4 md:block" />
+        <span>Download</span>
       </Link>
     );
   }
