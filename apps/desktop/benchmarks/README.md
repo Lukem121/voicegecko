@@ -9,8 +9,11 @@ the same mono PCM audio to each selected model in sequence and displays the
 transcript, word edits, warm latency and first-run time. The lab keeps audio in
 memory between comparisons and uses temporary WAV files for inference.
 
-Whisper remains the everyday dictation engine. Qwen and Nemotron are available
-for comparison in the lab.
+Choose **Use Nemotron NVFP4 for dictation** under **Everyday dictation** to use
+the installed NVFP4 model for hotkey and in-app dictation. VoiceGecko remembers
+the choice and keeps the model loaded on the GPU. Comparing models frees that
+GPU memory, and the next dictation loads NVFP4 again. **Switch to Whisper**
+restores your selected Whisper model. Qwen and IQ4_NL are available for comparison.
 
 ## Prepare the Windows CUDA models
 

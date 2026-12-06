@@ -1,14 +1,18 @@
+import { Button } from '@acme/ui/components/ui/button';
 import { Input } from '@acme/ui/components/ui/input';
 import { Label } from '@acme/ui/components/ui/label';
-import { useQuery } from '@tanstack/react-query';
+import { invoke } from '@tauri-apps/api/core';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { formatLatency, whisperProfileLabel } from '~/lib/whisper-accuracy';
 import { AccuracyTestCard } from '~/routes/_authenticated/settings/accuracy-test-card';
 import { GpuWhisperModelsCard } from '~/routes/_authenticated/settings/gpu-whisper-models-card';
-import { listWhisperModels } from '~/services/whisper-models.service';
+import { listComparisonModels, listWhisperModels } from '~/services/whisper-models.service';
 import { useDictationStore } from '~/stores/dictation.store';
+import type { EngineId } from '~/types/dictation-events';
 
 export const Route = createFileRoute('/_authenticated/settings/engine-lab')({
   component: EngineLabPage,
@@ -17,15 +21,36 @@ export const Route = createFileRoute('/_authenticated/settings/engine-lab')({
 const refreshSpeechStatus = () => undefined;
 
 function EngineLabPage() {
+  const queryClient = useQueryClient();
   const [modelSearch, setModelSearch] = useState('');
   const lastAccuracy = useDictationStore((s) => s.lastAccuracy);
   const { data: whisperModels = [] } = useQuery({
     queryKey: ['gpu-whisper-models'],
     queryFn: listWhisperModels,
   });
+  const { data: engine } = useQuery({
+    queryKey: ['dictation-engine'],
+    queryFn: () => invoke<EngineId>('get_dictation_engine'),
+  });
+  const { data: comparisonModels = [] } = useQuery({
+    queryKey: ['local-comparison-models'],
+    queryFn: listComparisonModels,
+  });
+  const nemotron = comparisonModels.find((model) => model.id === 'nemotron-nvfp4');
+  const usingNemotron = engine === 'nemotron_nvfp4';
+  const switchEngine = useMutation({
+    mutationFn: (engine: EngineId) => invoke<EngineId>('set_dictation_engine', { engine }),
+    onSuccess: (engine) => {
+      queryClient.setQueryData(['dictation-engine'], engine);
+      toast.success(engine === 'nemotron_nvfp4' ? 'Nemotron is ready for dictation' : 'Now using Whisper for dictation');
+    },
+    onError: (error) => toast.error(String(error)),
+  });
   const activeModel = whisperModels.find((model) => model.selected);
   let activeLabel = 'None selected';
-  if (activeModel) {
+  if (usingNemotron) {
+    activeLabel = 'Nemotron 3.5 Transcribe · NVFP4';
+  } else if (activeModel) {
     const profile = whisperProfileLabel(activeModel.id);
     activeLabel = profile === activeModel.id ? activeModel.name : profile;
   }
@@ -37,19 +62,28 @@ function EngineLabPage() {
         <p className="text-muted-foreground text-sm">
           Record once, enter what you said, and compare installed models on the same audio.
         </p>
-        <p className="mt-2 text-sm">
-          <span className="text-muted-foreground">Using </span>
-          <span className="font-medium">{activeLabel}</span>
-          {lastAccuracy ? (
-            <span className="text-muted-foreground">
-              {' '}
-              · last test {lastAccuracy.percent}% on {lastAccuracy.profileLabel}
-              {lastAccuracy.latencyMs != null
-                ? ` in ${formatLatency(lastAccuracy.latencyMs)}`
-                : ''}
-            </span>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+        <div>
+          <h2 className="font-medium text-sm">Everyday dictation</h2>
+          <p className="text-muted-foreground text-sm" role="status">
+            {switchEngine.isPending && !usingNemotron ? 'Loading Nemotron into GPU memory…' : activeLabel}
+          </p>
+          {usingNemotron && nemotron?.ready === false ? (
+            <p className="text-destructive text-sm">Nemotron setup required.</p>
           ) : null}
-        </p>
+        </div>
+        {usingNemotron || nemotron?.ready ? (
+          <Button
+            disabled={!engine || switchEngine.isPending}
+            onClick={() => switchEngine.mutate(usingNemotron ? 'insanely_fast_whisper' : 'nemotron_nvfp4')}
+            type="button"
+            variant={usingNemotron ? 'outline' : 'default'}
+          >
+            {usingNemotron ? 'Switch to Whisper' : 'Use Nemotron NVFP4 for dictation'}
+          </Button>
+        ) : null}
       </div>
 
       <div className="space-y-2">
@@ -67,8 +101,19 @@ function EngineLabPage() {
         </div>
       </div>
 
-      <AccuracyTestCard modelSearch={modelSearch} />
-      <GpuWhisperModelsCard modelSearch={modelSearch} onRefreshStatus={refreshSpeechStatus} />
+      {lastAccuracy ? (
+        <p className="text-muted-foreground text-sm">
+          Last test {lastAccuracy.percent}% on {lastAccuracy.profileLabel}
+          {lastAccuracy.latencyMs != null ? ` in ${formatLatency(lastAccuracy.latencyMs)}` : ''}
+        </p>
+      ) : null}
+      <AccuracyTestCard modelSearch={modelSearch} usingNemotron={usingNemotron} />
+      <GpuWhisperModelsCard
+        modelSearch={modelSearch}
+        onRefreshStatus={refreshSpeechStatus}
+        onUseWhisper={() => switchEngine.mutate('insanely_fast_whisper')}
+        usingNemotron={usingNemotron}
+      />
       <a
         className="text-sm underline"
         href="https://github.com/Lukem121/voicegecko/tree/main/apps/desktop/benchmarks"

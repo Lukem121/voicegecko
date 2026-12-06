@@ -156,7 +156,10 @@ function HeardTranscript({
   );
 }
 
-export function AccuracyTestCard({ modelSearch }: { modelSearch: string }) {
+export function AccuracyTestCard({ modelSearch, usingNemotron }: {
+  modelSearch: string;
+  usingNemotron: boolean;
+}) {
   const recordingStatus = useEventStore((s) => s.recordingStatus);
   const phase = useDictationStore((s) => s.phase);
   const setLastAccuracy = useDictationStore((s) => s.setLastAccuracy);
@@ -178,11 +181,11 @@ export function AccuracyTestCard({ modelSearch }: { modelSearch: string }) {
       .filter((model) => model.status === 'ready')
       .map((model) => ({ ...model, ready: true }));
     return [
-      ...installedWhisper.filter((model) => model.selected),
-      ...comparisonModels.map((model) => ({ ...model, selected: false })),
+      ...installedWhisper.filter((model) => model.selected).map((model) => ({ ...model, selected: !usingNemotron })),
+      ...comparisonModels.map((model) => ({ ...model, selected: usingNemotron && model.id === 'nemotron-nvfp4' })),
       ...installedWhisper.filter((model) => !model.selected),
     ];
-  }, [whisperModels, comparisonModels]);
+  }, [whisperModels, comparisonModels, usingNemotron]);
   const readyModels = useMemo(() => models.filter((model) => model.ready), [models]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const readySelectedIds = useMemo(() => {
@@ -198,7 +201,7 @@ export function AccuracyTestCard({ modelSearch }: { modelSearch: string }) {
     )
   );
   const readyComparisonIds = comparisonModels.filter((model) => model.ready).map((model) => model.id);
-  const activeModel = readyModels.find((model) => model.selected);
+  const baseline = whisperModels.find((model) => model.selected && model.status === 'ready');
   const initializedSelection = useRef(false);
   const capturedThisTake = useRef(false);
   const [pendingScore, setPendingScore] = useState(false);
@@ -406,13 +409,13 @@ export function AccuracyTestCard({ modelSearch }: { modelSearch: string }) {
                 <Button
                   disabled={isBusy}
                   onClick={() =>
-                    setSelectedIds(activeModel ? [activeModel.id, ...readyComparisonIds] : readyComparisonIds)
+                    setSelectedIds(baseline ? [baseline.id, ...readyComparisonIds] : readyComparisonIds)
                   }
                   size="sm"
                   type="button"
                   variant="secondary"
                 >
-                  {activeModel ? 'Select current + alternatives' : 'Select alternatives'}
+                  {baseline ? 'Select Whisper + alternatives' : 'Select alternatives'}
                 </Button>
               ) : null}
               <Button

@@ -574,6 +574,7 @@ pub fn transcribe_samples(
     sample_rate: u32,
     prompt: Option<&str>,
 ) -> Result<String, String> {
+    let _gpu = super::nemotron::reserve_for_whisper();
     let model_path = whisper_model_path_for_app(app).ok_or("Whisper ggml model not found")?;
     let wav = write_temp_wav(samples, sample_rate)?;
     let result = transcribe_via_server(&model_path, &wav, prompt).or_else(|err| {
@@ -624,6 +625,7 @@ pub fn score_models_on_samples(
 
     let selected_id =
         model_manager::get_gpu_whisper_model_id(app.clone()).map_err(|error| error.to_string())?;
+    let nemotron_selected = super::nemotron::selected(app) == crate::dictation::types::EngineId::NemotronNvfp4;
     let mut targets = Vec::new();
     if is_sidecar_installed() {
         let catalog = model_manager::list_gpu_whisper_models(app.clone()).map_err(|error| error.to_string())?;
@@ -646,6 +648,7 @@ pub fn score_models_on_samples(
     let wav = write_temp_wav(samples, sample_rate)?;
     let total = targets.len();
     let mut results = Vec::with_capacity(total);
+    let _gpu = super::nemotron::reserve_for_whisper();
     invalidate_server();
     for (index, (id, name, backend)) in targets.into_iter().enumerate() {
         let _ = app.emit(
@@ -680,7 +683,7 @@ pub fn score_models_on_samples(
                 )
             }),
         };
-        let selected = id == selected_id;
+        let selected = if nemotron_selected { id == super::model_lab::NVFP4_ID } else { id == selected_id };
         let result = match output {
             Ok((text, latency_ms, cold_ms, used_draft)) => WhisperModelCompareResult {
                 model_id: id,

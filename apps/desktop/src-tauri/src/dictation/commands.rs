@@ -77,9 +77,10 @@ pub fn get_feature_flags() -> FeatureFlags {
 
 #[tauri::command]
 pub fn list_dictation_engines(
+    app: AppHandle,
     manager: State<'_, Arc<DictationSessionManager>>,
 ) -> Vec<(String, String, bool)> {
-    manager.list_engines()
+    manager.list_engines(&app)
 }
 
 #[tauri::command]

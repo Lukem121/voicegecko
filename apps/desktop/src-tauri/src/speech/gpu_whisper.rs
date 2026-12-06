@@ -32,7 +32,7 @@ impl DictationEngine for GpuWhisperEngine {
         }
     }
 
-    fn is_available(&self) -> bool {
+    fn is_available(&self, _app: &tauri::AppHandle) -> bool {
         super::whisper_sidecar::is_sidecar_installed()
     }
 
@@ -63,17 +63,22 @@ impl DictationEngine for GpuWhisperEngine {
         );
 
         let hint = super::transcription_hint::get_session_hint(app);
-        let text = super::whisper_sidecar::transcribe_samples(
-            app,
-            samples,
-            sample_rate,
-            hint.as_deref(),
-        )
+        let app = app.clone();
+        let samples = samples.to_vec();
+        let text = tauri::async_runtime::spawn_blocking(move || {
+            let text = super::whisper_sidecar::transcribe_samples(
+                &app, &samples, sample_rate, hint.as_deref(),
+            )?;
+            Ok::<_, String>(super::transcription_hint::strip_leading_hint_echo(
+                &text, hint.as_deref(),
+            ))
+        })
+        .await
+        .map_err(|error| error.to_string())?
         .map_err(|e| {
             stt_log::error_fmt(ENGINE, &e);
             e
         })?;
-        let text = super::transcription_hint::strip_leading_hint_echo(&text, hint.as_deref());
 
         let latency_ms = start.elapsed().as_millis() as u64;
         stt_log::info_fmt(

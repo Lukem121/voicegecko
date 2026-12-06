@@ -53,6 +53,8 @@ import { queryClient } from '~/lib/query-client';
 type GpuWhisperModelsCardProps = {
   modelSearch: string;
   onRefreshStatus: () => void;
+  onUseWhisper: () => void;
+  usingNemotron: boolean;
 };
 
 const HERO_MODELS: Array<{
@@ -352,6 +354,8 @@ function SpeechSetupBanner({
 export function GpuWhisperModelsCard({
   modelSearch,
   onRefreshStatus,
+  onUseWhisper,
+  usingNemotron,
 }: GpuWhisperModelsCardProps) {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [whisperDownloadProgress, setWhisperDownloadProgress] = useState<
@@ -466,7 +470,7 @@ export function GpuWhisperModelsCard({
         if (userRequested) {
           void setSelectedWhisperModelId(modelId as WhisperModelId).then(
             () => {
-              toast.success(`Now using ${whisperProfileLabel(modelId)}`);
+              toast.success(`${whisperProfileLabel(modelId)} downloaded`);
               void refetchWhisperModels();
               onRefreshStatus();
             }
@@ -542,7 +546,11 @@ export function GpuWhisperModelsCard({
   const whisperSelectMutation = useMutation({
     mutationFn: (modelId: WhisperModelId) => setSelectedWhisperModelId(modelId),
     onSuccess: (_result, modelId) => {
-      toast.success(`Now using ${whisperProfileLabel(modelId)}`);
+      if (usingNemotron) {
+        onUseWhisper();
+      } else {
+        toast.success(`Now using ${whisperProfileLabel(modelId)}`);
+      }
       void refetchWhisperModels();
       onRefreshStatus();
     },
@@ -637,7 +645,7 @@ export function GpuWhisperModelsCard({
                   }
                   key={hero.id}
                   label={hero.label}
-                  model={hero.model}
+                  model={usingNemotron ? { ...hero.model, selected: false } : hero.model}
                   onCancel={cancelWhisperDownload}
                   onDownload={startWhisperDownload}
                   onSelect={(modelId) => whisperSelectMutation.mutate(modelId)}
@@ -684,7 +692,7 @@ export function GpuWhisperModelsCard({
                       downloadDisabled={isDownloading}
                       isDownloading={isDownloading}
                       key={model.id}
-                      model={model}
+                      model={usingNemotron ? { ...model, selected: false } : model}
                       onCancel={cancelWhisperDownload}
                       onDelete={(modelId) =>
                         whisperDeleteMutation.mutate(modelId)

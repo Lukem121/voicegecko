@@ -3,6 +3,7 @@ pub mod download_events;
 pub mod engine;
 pub mod gpu_whisper;
 pub mod models;
+pub mod nemotron;
 pub mod spoken_commands;
 pub mod stt_log;
 pub mod transcription_hint;

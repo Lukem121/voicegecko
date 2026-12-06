@@ -6,7 +6,7 @@ use crate::dictation::types::{
 };
 use crate::inject::{clipboard, undo};
 use crate::intent::profiles;
-use crate::speech::spoken_commands;
+use crate::speech::{nemotron, spoken_commands};
 use crate::audio::AudioData;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -73,22 +73,26 @@ impl DictationSessionManager {
             .ok_or_else(|| format!("Unknown mode: {}", request.mode))?;
 
         let config = ModeConfig::for_mode(mode);
-        let engine_id = EngineId::InsanelyFastWhisper;
-
         let output_target = request
             .output_target
             .as_deref()
             .and_then(OutputTarget::from_str_id)
             .unwrap_or(config.output_target);
+        let engine_id = nemotron::selected(&app);
 
-        if output_target != OutputTarget::ScoreOnly
-            && !crate::speech::whisper_sidecar::is_ready_for_app(&app)
-            && !crate::speech::whisper_sidecar::is_ready()
-        {
-            return Err(
-                "Whisper is still setting up. Open Settings → Speed & accuracy to download a model, then try again."
-                    .into(),
-            );
+        if output_target != OutputTarget::ScoreOnly {
+            match engine_id {
+                EngineId::InsanelyFastWhisper if !crate::speech::whisper_sidecar::is_ready_for_app(&app)
+                    && !crate::speech::whisper_sidecar::is_ready() => {
+                    return Err("Whisper is still setting up. Open Settings → Speed & accuracy to download a model, then try again.".into());
+                }
+                EngineId::NemotronNvfp4 => {
+                    if let Some(reason) = nemotron::unavailable_reason(&app) {
+                        return Err(reason.into());
+                    }
+                }
+                _ => {}
+            }
         }
 
         if let Some(pipeline) = request.audio_pipeline.clone() {
@@ -141,6 +145,14 @@ impl DictationSessionManager {
             },
         );
         self.emit_phase(&app, &session_id, SessionPhase::Recording);
+
+        if output_target != OutputTarget::ScoreOnly && engine_id == EngineId::NemotronNvfp4 {
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = nemotron::prewarm(&app).await {
+                    log::warn!("Could not prewarm Nemotron during recording: {error}");
+                }
+            });
+        }
 
         Ok(SessionStatus {
             session_id,
@@ -412,7 +424,11 @@ impl DictationSessionManager {
     }
 
     pub async fn bootstrap_optional_engines(&self, app: &AppHandle) -> Result<(), String> {
-        crate::speech::gpu_whisper::bootstrap_gpu_whisper(app).await
+        if nemotron::selected(app) == EngineId::NemotronNvfp4 {
+            nemotron::prewarm(app).await
+        } else {
+            crate::speech::gpu_whisper::bootstrap_gpu_whisper(app).await
+        }
     }
 
     pub async fn prewarm_engines(&self, app: &AppHandle) -> Result<(), String> {
@@ -520,7 +536,7 @@ impl DictationSessionManager {
         }
     }
 
-    pub fn list_engines(&self) -> Vec<(String, String, bool)> {
+    pub fn list_engines(&self, app: &AppHandle) -> Vec<(String, String, bool)> {
         self.registry
             .list()
             .into_iter()
@@ -529,7 +545,7 @@ impl DictationSessionManager {
                     (
                         id.as_str().to_string(),
                         e.display_name().to_string(),
-                        e.is_available(),
+                        e.is_available(app),
                     )
                 })
             })

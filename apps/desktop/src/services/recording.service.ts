@@ -159,16 +159,19 @@ export class RecordingService {
   private async doStartRecording(options: RecordingOptions): Promise<void> {
     const mode = options.mode === 'ptt_batch' ? 'ptt_batch' : 'toggle_batch';
 
-    const modelsReady = await isSpeechModelsReady();
+    const modelsReady = options.outputTarget === 'score_only' || await isSpeechModelsReady();
     if (!modelsReady) {
       let description =
         'Keep VoiceGecko open. Open Settings → Speed & accuracy to see download progress.';
       try {
-        const setup = await invoke<{ message: string }>(
-          'get_speech_setup_status'
-        );
-        if (setup.message) {
-          description = setup.message;
+        const engine = await invoke<string>('get_dictation_engine');
+        if (engine === 'nemotron_nvfp4') {
+          description = 'Nemotron NVFP4 needs setup. Check it in Speed & accuracy or switch to Whisper.';
+        } else {
+          const setup = await invoke<{ message: string }>('get_speech_setup_status');
+          if (setup.message) {
+            description = setup.message;
+          }
         }
       } catch {
         // Keep the default description.

@@ -38,7 +38,7 @@ pub trait DictationEngine: Send + Sync {
         Ok(None)
     }
 
-    fn is_available(&self) -> bool {
+    fn is_available(&self, _app: &AppHandle) -> bool {
         true
     }
 }

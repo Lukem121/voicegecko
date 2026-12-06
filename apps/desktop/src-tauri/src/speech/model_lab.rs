@@ -6,11 +6,13 @@ const NEMOTRON: &str = "NVIDIA-Nemotron-3.5-Transcribe-30B-A4B";
 const NEMO_EXE: &str = "nemo-speech-0.3.1-windows-x86_64-cuda/bin/nemo-speech.exe";
 const RUNNER: &str = "resources/model-lab/run_asr.py";
 const DRAFT_MODEL: &str = "nemotron/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-DFlash2-BF16.gguf";
+pub const NVFP4_ID: &str = "nemotron-nvfp4";
+pub const NVFP4_NAME: &str = "Nemotron 3.5 Transcribe · NVFP4";
 
 const MODELS: [(&str, &str); 3] = [
     ("qwen3-asr-1.7b", "Qwen3-ASR 1.7B"),
     ("nemotron-iq4-nl", "Nemotron 3.5 Transcribe · IQ4_NL"),
-    ("nemotron-nvfp4", "Nemotron 3.5 Transcribe · NVFP4"),
+    (NVFP4_ID, NVFP4_NAME),
 ];
 
 #[derive(Serialize)]
@@ -109,42 +111,54 @@ pub fn list_comparison_models(app: AppHandle) -> Vec<ComparisonModel> {
 }
 
 pub fn score(app: &AppHandle, id: &str, wav: &Path) -> Result<ComparisonOutput, String> {
-    let root = root(app)?;
-    if id == "nemotron-nvfp4" && complete(&root, DRAFT_MODEL, 1_149_497_536) {
-        match run_comparison(app, &root, id, wav, Some(&root.join(DRAFT_MODEL))) {
+    if id == NVFP4_ID {
+        match run_comparison(app, id, wav, true) {
             Ok(result) => return Ok(result),
-            Err(error) => {
+            Err(error) if draft_model(&root(app)?).is_some() => {
                 log::warn!("Nemotron DFlash2 failed, retrying with built-in decoding: {error}")
             }
+            Err(error) => return Err(error),
         }
     }
-    run_comparison(app, &root, id, wav, None)
+    run_comparison(app, id, wav, false)
 }
 
-fn run_comparison(
+pub fn nvfp4_ready(app: &AppHandle) -> bool {
+    list_comparison_models(app.clone()).iter().any(|model| model.id == NVFP4_ID && model.ready)
+}
+
+fn draft_model(root: &Path) -> Option<PathBuf> {
+    complete(root, DRAFT_MODEL, 1_149_497_536).then(|| root.join(DRAFT_MODEL))
+}
+
+pub fn runtime_command(
     app: &AppHandle,
-    root: &Path,
     id: &str,
-    wav: &Path,
-    draft_model: Option<&Path>,
-) -> Result<ComparisonOutput, String> {
-    let mut command = Command::new(python(root));
+    use_draft: bool,
+) -> Result<(Command, bool), String> {
+    let root = root(app)?;
+    let mut command = Command::new(python(&root));
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    command
-        .arg(runner_path(app))
-        .arg(id)
-        .arg("--model-root")
-        .arg(root)
-        .arg("--wav")
-        .arg(wav);
-    if let Some(draft_model) = draft_model {
+    command.arg(runner_path(app)).arg(id).arg("--model-root").arg(&root);
+    let draft = if use_draft { draft_model(&root) } else { None };
+    if let Some(draft_model) = &draft {
         command.arg("--draft-model").arg(draft_model);
     }
-    let output = command
+    Ok((command, draft.is_some()))
+}
+
+fn run_comparison(
+    app: &AppHandle,
+    id: &str,
+    wav: &Path,
+    use_draft: bool,
+) -> Result<ComparisonOutput, String> {
+    let (mut command, _) = runtime_command(app, id, use_draft)?;
+    let output = command.arg("--wav").arg(wav)
         .output()
         .map_err(|error| format!("Could not start the local speech runtime: {error}"))?;
     if !output.status.success() {

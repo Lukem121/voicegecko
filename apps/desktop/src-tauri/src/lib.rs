@@ -145,6 +145,8 @@ pub fn run() {
             dictation::compare_ready_whisper_models_on_samples,
             dictation::score_whisper_models_on_last_clip,
             speech::model_lab::list_comparison_models,
+            speech::nemotron::get_dictation_engine,
+            speech::nemotron::set_dictation_engine,
             modules::settings::get_cpu_count,
             modules::settings::get_gecko_bar_config,
             modules::settings::set_gecko_bar_config,
@@ -219,7 +221,7 @@ pub fn run() {
 
             speech::models::bootstrap_required_models(app.handle());
 
-            // Prewarm Whisper after startup
+            // Set up the selected dictation engine after startup.
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let manager = app_handle
@@ -266,6 +268,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                speech::nemotron::shutdown();
                 if let Some(manager) = app.try_state::<Arc<LlamaProcessManager>>() {
                     manager.kill();
                 }

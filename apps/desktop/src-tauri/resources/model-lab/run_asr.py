@@ -102,6 +102,7 @@ def nemo_runner(root, model, language, draft_model):
         finally:
             if proc.poll() is None:
                 proc.kill()
+                proc.wait()
 
 
 @contextmanager
@@ -156,6 +157,24 @@ def measure(transcribe, wav):
     start = time.perf_counter()
     text = transcribe(wav)
     return {"text": text, "latencyMs": round((time.perf_counter() - start) * 1000)}
+
+
+def serve(runner, output):
+    def reply(message):
+        print(json.dumps(message, ensure_ascii=True), file=output, flush=True)
+
+    try:
+        with runner as transcribe:
+            reply({"ready": True})
+            for line in sys.stdin:
+                try:
+                    wav = Path(json.loads(line)["path"]).resolve(strict=True)
+                    result = measure(transcribe, wav)
+                except Exception as exc:
+                    result = {"error": str(exc)}
+                reply(result)
+    except Exception as exc:
+        reply({"error": str(exc)})
 
 
 def words(text):
@@ -225,6 +244,7 @@ def main():
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--wav", type=Path)
     inputs.add_argument("--corpus", type=Path)
+    inputs.add_argument("--serve", action="store_true")
     parser.add_argument("--repeats", type=int, default=3)
     args = parser.parse_args()
     if args.repeats < 1:
@@ -245,6 +265,9 @@ def main():
             runner = qwen_runner(args.model_root, args.language)
         else:
             runner = nemo_runner(args.model_root, args.model, args.language, args.draft_model)
+        if args.serve:
+            serve(runner, output)
+            return
         with runner as transcribe:
             ready_ms = round((time.perf_counter() - start) * 1000)
             if args.wav:

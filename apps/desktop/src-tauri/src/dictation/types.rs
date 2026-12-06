@@ -32,6 +32,7 @@ impl InteractionMode {
 #[serde(rename_all = "snake_case")]
 pub enum EngineId {
     InsanelyFastWhisper,
+    NemotronNvfp4,
 }
 
 impl EngineId {
@@ -42,12 +43,16 @@ impl EngineId {
             | "moonshine_medium"
             | "gpt4o_transcribe"
             | "gpt4o_mini_transcribe" => Some(Self::InsanelyFastWhisper),
+            "nemotron_nvfp4" => Some(Self::NemotronNvfp4),
             _ => None,
         }
     }
 
     pub fn as_str(&self) -> &'static str {
-        "insanely_fast_whisper"
+        match self {
+            Self::InsanelyFastWhisper => "insanely_fast_whisper",
+            Self::NemotronNvfp4 => "nemotron_nvfp4",
+        }
     }
 }
 

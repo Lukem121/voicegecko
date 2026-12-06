@@ -360,6 +360,9 @@ pub fn get_speech_setup_status(app: AppHandle) -> SpeechSetupStatus {
 
 #[tauri::command]
 pub fn is_v2_toggle_ready(app: AppHandle) -> bool {
+    if super::nemotron::selected(&app) == crate::dictation::types::EngineId::NemotronNvfp4 {
+        return super::model_lab::nvfp4_ready(&app);
+    }
     crate::speech::whisper_sidecar::is_ready_for_app(&app) || is_toggle_ready()
 }
 
