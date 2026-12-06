@@ -163,41 +163,19 @@ grep -r "0\.0\.7" . --exclude-dir=node_modules --exclude-dir=target --exclude=Ca
 | **Pre-release**    | `pnpm pre-release`   | Run linting, type checking, and build validation     |
 | **Release Helper** | `pnpm release`       | Interactive guided release process                   |
 
-## Local-only cutover
+## Local-only production checks
 
-The production website is on Vercel. The hosted PostgreSQL database is the Neon project
-named **voicegecko** (project ID **calm-river-39197308**). The desktop stores
-dictations and dictionary entries in a SQLite file on the user's PC.
+The production website is a static Vercel deployment. Desktop releases and
+signed updates are distributed through GitHub. The old application backend and
+hosted PostgreSQL database have been retired. Dictations and dictionary entries
+remain in the desktop app's local SQLite file.
 
-### Release and verification order
+1. Publish the signed Windows Full and Update installers. Check the signed
+   update manifest and the legacy redirect described in [Desktop updates](UPDATER.md).
+2. Check the production home, download, contact and privacy pages. Verify that
+   the Download button points to the current Full MSI and that the site builds
+   without an application server.
+3. On Windows, test a fresh install and an upgrade. After model setup, verify
+   onboarding, dictation, history, and the dictionary with the network disabled.
 
-1. Publish the signed Windows Full and Update installers for a new version. The
-   public releases repository must serve the signed GitHub update manifest
-   before the new site takes production traffic.
-2. Deploy the static Vercel site using the existing domain. Check the home,
-   download and contact pages on the production domain. Check the legacy
-   updater URL from the previous public Windows build and confirm it offers
-   the signed upgrade. See [Desktop updates](UPDATER.md).
-3. On Windows, check a fresh install and an upgrade with network access
-   disabled after model setup. Confirm onboarding, dictation, local history
-   and dictionary work with the previous sign-in setting enabled in the
-   upgrade profile. Check the old backend logs for any remaining traffic
-   before retiring it.
-
-### Luke's final review
-
-- Review any existing Stripe subscriptions and customer records. Decide how
-  to handle ongoing charges, subscriber communications, and any records
-  you want to export or retain. Any remaining billing changes and customer
-  communications are yours to approve and perform.
-- Review the legacy account, billing, privacy and security wording on the
-  site before promoting the static deployment. Confirm the support inbox
-  works for former subscribers and data requests.
-- Once the desktop upgrade is verified and the billing and records review
-  is complete, remove the legacy Vercel backend and related scheduled jobs,
-  disable obsolete Stripe webhooks and OAuth applications, and remove
-  unused credentials from Vercel. Keep the website project, domain and
-  GitHub release signing credentials.
-- Delete the Neon **voicegecko** project once you've confirmed what data you
-  need to keep and that no remaining service uses it. Keep the local
-  desktop SQLite file to preserve existing dictations and dictionary entries.
+The encrypted legacy database export is held privately by the maintainer.

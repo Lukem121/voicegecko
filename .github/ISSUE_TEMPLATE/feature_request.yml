@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Voice Gecko is free and open source. Feature ideas are welcome — especially ones that help all users, not only paid supporters.
+        Voice Gecko is free and open source. Feature ideas are welcome.
   - type: textarea
     id: problem
     attributes:
@@ -35,7 +35,6 @@ body:
         - Desktop app
         - Web app
         - Dictation / transcription
-        - Auth / account
         - Docs / DX / open source
         - Other
     validations:
