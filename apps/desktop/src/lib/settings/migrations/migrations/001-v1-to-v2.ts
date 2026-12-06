@@ -42,8 +42,6 @@ export const migrationV1ToV2: MigrationV1ToV2 = {
         hideGeckoOnFullscreen: true,
       },
       privacy: v1Settings.privacy ?? {
-        usageAnalytics: true,
-        crashReports: true,
       },
       models: v1Settings.models ?? {
         selectedTier: 'cloud',

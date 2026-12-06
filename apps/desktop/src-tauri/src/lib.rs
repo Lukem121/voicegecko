@@ -1,6 +1,4 @@
 use tauri::Manager;
-use sentry;
-use tauri_plugin_sentry::{minidump};
 mod audio;
 mod modules;
 mod dictation;
@@ -19,23 +17,7 @@ use audio::StreamingAudioHub;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
 
-    let client = sentry::init((
-        "https://5131669e441c266a66c873d2c97d3571@o4504837577768960.ingest.us.sentry.io/4509740408897546",
-        sentry::ClientOptions {
-            release: sentry::release_name!(),
-            auto_session_tracking: true,
-            send_default_pii: true,
-            ..Default::default()
-        },
-    ));
-
-    // Caution! Everything before here runs in both app and crash reporter processes
-    #[cfg(not(target_os = "ios"))]
-    let _guard = minidump::init(&client);
-    // Everything after here runs in only the app process
-
     tauri::Builder::default()
-        .plugin(tauri_plugin_sentry::init(&client))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Debug)
@@ -74,18 +56,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_store::Builder::new().build())
-        .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // With the deep-link feature enabled, the plugin automatically forwards
-            // deep links to the deep link system, so we just need to log for debugging
-            if argv.len() > 1 {
-                let url = &argv[1];
-                println!(
-                    "Single instance received URL: {} (automatically forwarded to deep link system)",
-                    url
-                );
-            }
-
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             // Ensure the main window is visible and focused
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
@@ -163,6 +134,7 @@ pub fn run() {
             dictation::list_local_dictations,
             dictation::delete_local_dictation,
             dictation::count_local_dictations,
+            dictation::count_local_dictated_words,
             speech::models::list_v2_models,
             speech::models::get_v2_model_status,
             speech::models::download_v2_model,
@@ -172,6 +144,9 @@ pub fn run() {
             speech::models::retry_v2_bootstrap,
             dictation::compare_ready_whisper_models_on_samples,
             dictation::score_whisper_models_on_last_clip,
+            speech::model_lab::list_comparison_models,
+            speech::nemotron::get_dictation_engine,
+            speech::nemotron::set_dictation_engine,
             modules::settings::get_cpu_count,
             modules::settings::get_gecko_bar_config,
             modules::settings::set_gecko_bar_config,
@@ -246,7 +221,7 @@ pub fn run() {
 
             speech::models::bootstrap_required_models(app.handle());
 
-            // Prewarm Whisper after startup
+            // Set up the selected dictation engine after startup.
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let manager = app_handle
@@ -269,21 +244,11 @@ pub fn run() {
                     // Log the error but don't crash - the app can still function without a tray icon
                     // This can happen when Windows Explorer is not running properly or system tray is unavailable
                     eprintln!("[Rust] Warning: Failed to setup system tray: {}. App will continue without tray icon.", e);
-                    sentry::capture_message(
-                        &format!("System tray setup failed (non-fatal): {}", e),
-                        sentry::Level::Warning,
-                    );
                 }
             }
             app.manage(tray_manager);
 
             // Output stream may or may not be initialized above.
-
-            #[cfg(any(windows, target_os = "linux"))]
-            {
-                use tauri_plugin_deep_link::DeepLinkExt;
-                app.deep_link().register_all()?;
-            }
 
             // Setup custom updater configuration
             modules::updater::setup_updater(app)?;
@@ -303,6 +268,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                speech::nemotron::shutdown();
                 if let Some(manager) = app.try_state::<Arc<LlamaProcessManager>>() {
                     manager.kill();
                 }

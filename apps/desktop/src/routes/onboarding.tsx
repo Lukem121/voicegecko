@@ -5,7 +5,6 @@ import type { OnboardingStepConfig } from '~/components/onboarding/onboarding-pr
 import { OnboardingProvider } from '~/components/onboarding/onboarding-provider';
 import { OnboardingStepper } from '~/components/onboarding/onboarding-stepper';
 import { OnboardingTitleBar } from '~/components/onboarding/onboarding-title-bar';
-import { isLocalOnlyMode } from '~/lib/local-mode';
 
 // Define the onboarding steps configuration
 const ONBOARDING_STEPS: OnboardingStepConfig[] = [
@@ -34,19 +33,7 @@ const ONBOARDING_STEPS: OnboardingStepConfig[] = [
 ];
 
 export const Route = createFileRoute('/onboarding')({
-  beforeLoad: async ({ context, location }) => {
-    const localOnly = await isLocalOnlyMode();
-
-    // Local-only mode does not require authentication for onboarding
-    if (!(localOnly || context.auth.isAuthenticated)) {
-      throw redirect({
-        to: '/sign-in',
-        search: {
-          redirect: '/onboarding',
-        },
-      });
-    }
-
+  beforeLoad: ({ location }) => {
     // If accessing /onboarding directly (not a child route), redirect to first step
     if (location.pathname === '/onboarding') {
       throw redirect({

@@ -2,7 +2,7 @@
 
 export type InteractionModeId = 'toggle_batch' | 'ptt_batch';
 
-export type EngineId = 'insanely_fast_whisper';
+export type EngineId = 'insanely_fast_whisper' | 'nemotron_nvfp4';
 
 export type OutputTargetId =
   | 'paste_only'

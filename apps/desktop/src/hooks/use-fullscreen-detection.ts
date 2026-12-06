@@ -2,7 +2,6 @@ import { log } from '@acme/observability/log';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
-import { analytics } from '~/lib/analytics/posthog-analytics';
 
 export function useFullscreenDetection(enabled = true) {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -79,10 +78,6 @@ export function useFullscreenDetection(enabled = true) {
             setIsFullscreen(confirmedState);
 
             // Track fullscreen state changes
-            analytics.track('gecko_bar_visibility_changed', {
-              visible: !confirmedState,
-              trigger: 'fullscreen',
-            });
 
             // Update gecko bar visibility based on fullscreen state
             if (confirmedState) {

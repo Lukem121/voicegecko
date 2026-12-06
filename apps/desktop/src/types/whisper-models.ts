@@ -37,6 +37,7 @@ export type WhisperModelCompareResult = {
   text: string;
   textSnippet: string;
   latencyMs: number;
+  coldMs: number | null;
   available: boolean;
   selected: boolean;
 };

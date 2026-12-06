@@ -28,6 +28,7 @@ import { Check, ChevronDown, Loader2, Sparkles, Timer, Trash2, Zap } from 'lucid
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CompareTranscriptCell } from '~/components/compare-transcript-cell';
+import { matchesModelSearch } from '~/lib/model-search';
 import { formatLatency, whisperProfileLabel } from '~/lib/whisper-accuracy';
 import {
   cancelWhisperModelDownload,
@@ -47,10 +48,13 @@ import {
   WHISPER_TIER_LABELS,
   WHISPER_TIER_ORDER,
 } from '~/types/whisper-models';
-import { queryClient } from '~/trpc';
+import { queryClient } from '~/lib/query-client';
 
 type GpuWhisperModelsCardProps = {
+  modelSearch: string;
   onRefreshStatus: () => void;
+  onUseWhisper: () => void;
+  usingNemotron: boolean;
 };
 
 const HERO_MODELS: Array<{
@@ -348,8 +352,12 @@ function SpeechSetupBanner({
 }
 
 export function GpuWhisperModelsCard({
+  modelSearch,
   onRefreshStatus,
+  onUseWhisper,
+  usingNemotron,
 }: GpuWhisperModelsCardProps) {
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [whisperDownloadProgress, setWhisperDownloadProgress] = useState<
     Record<string, number>
   >({});
@@ -462,7 +470,7 @@ export function GpuWhisperModelsCard({
         if (userRequested) {
           void setSelectedWhisperModelId(modelId as WhisperModelId).then(
             () => {
-              toast.success(`Now using ${whisperProfileLabel(modelId)}`);
+              toast.success(`${whisperProfileLabel(modelId)} downloaded`);
               void refetchWhisperModels();
               onRefreshStatus();
             }
@@ -538,7 +546,11 @@ export function GpuWhisperModelsCard({
   const whisperSelectMutation = useMutation({
     mutationFn: (modelId: WhisperModelId) => setSelectedWhisperModelId(modelId),
     onSuccess: (_result, modelId) => {
-      toast.success(`Now using ${whisperProfileLabel(modelId)}`);
+      if (usingNemotron) {
+        onUseWhisper();
+      } else {
+        toast.success(`Now using ${whisperProfileLabel(modelId)}`);
+      }
       void refetchWhisperModels();
       onRefreshStatus();
     },
@@ -573,7 +585,18 @@ export function GpuWhisperModelsCard({
     model: modelsById.get(hero.id),
   }));
 
-  const catalogModels = whisperModels.filter((model) => !HERO_IDS.has(model.id));
+  const isSearching = modelSearch.trim().length > 0;
+  const catalogModels = whisperModels.filter((model) =>
+    isSearching
+      ? matchesModelSearch(
+          modelSearch,
+          'Whisper',
+          model.id,
+          model.name,
+          whisperProfileLabel(model.id)
+        )
+      : !HERO_IDS.has(model.id)
+  );
   const modelsByTier = WHISPER_TIER_ORDER.map((tier) => ({
     tier,
     label: WHISPER_TIER_LABELS[tier],
@@ -587,10 +610,9 @@ export function GpuWhisperModelsCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Choose speed vs accuracy</CardTitle>
+        <CardTitle>Dictation models</CardTitle>
         <CardDescription>
-          Fast, Recommended, and Best cover most people. Every Whisper.cpp model
-          is still listed under Advanced if you want to compare them.
+          Download or switch the Whisper model used for everyday dictation.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -609,7 +631,7 @@ export function GpuWhisperModelsCard({
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading models…
           </div>
-        ) : (
+        ) : !isSearching ? (
           <div className="grid gap-3 md:grid-cols-3">
             {heroModels.map((hero) =>
               hero.model ? (
@@ -623,7 +645,7 @@ export function GpuWhisperModelsCard({
                   }
                   key={hero.id}
                   label={hero.label}
-                  model={hero.model}
+                  model={usingNemotron ? { ...hero.model, selected: false } : hero.model}
                   onCancel={cancelWhisperDownload}
                   onDownload={startWhisperDownload}
                   onSelect={(modelId) => whisperSelectMutation.mutate(modelId)}
@@ -644,14 +666,19 @@ export function GpuWhisperModelsCard({
               )
             )}
           </div>
-        )}
+        ) : null}
 
-        <Collapsible defaultOpen>
-          <CollapsibleTrigger className="flex w-full items-center justify-between rounded-md px-1 py-2 text-left text-muted-foreground text-sm hover:text-foreground">
-            <span>Advanced — all Whisper models</span>
-            <ChevronDown className="h-4 w-4" />
-          </CollapsibleTrigger>
+        <Collapsible open={isSearching || catalogOpen} onOpenChange={setCatalogOpen}>
+          {!isSearching ? (
+            <CollapsibleTrigger className="group flex w-full items-center justify-between rounded-md px-1 py-2 text-left text-muted-foreground text-sm hover:text-foreground">
+              <span>Browse all Whisper models</span>
+              <ChevronDown className="h-4 w-4 group-data-[state=open]:rotate-180" />
+            </CollapsibleTrigger>
+          ) : null}
           <CollapsibleContent className="space-y-4 pt-2">
+            {isSearching && !whisperModelsLoading && catalogModels.length === 0 ? (
+              <p className="text-muted-foreground text-sm" role="status">No matching Whisper models.</p>
+            ) : null}
             {modelsByTier.map((group) => (
               <div className="space-y-3" key={group.tier}>
                 <p className="font-medium text-sm">{group.label}</p>
@@ -665,7 +692,7 @@ export function GpuWhisperModelsCard({
                       downloadDisabled={isDownloading}
                       isDownloading={isDownloading}
                       key={model.id}
-                      model={model}
+                      model={usingNemotron ? { ...model, selected: false } : model}
                       onCancel={cancelWhisperDownload}
                       onDelete={(modelId) =>
                         whisperDeleteMutation.mutate(modelId)
@@ -684,12 +711,11 @@ export function GpuWhisperModelsCard({
               </div>
             ))}
 
-            <div className="space-y-3 rounded-lg border p-3">
+            <div className={cn('space-y-3 rounded-lg border p-3', isSearching && 'hidden')}>
               <div>
                 <p className="font-medium text-sm">Replay last clip</p>
                 <p className="text-muted-foreground text-xs">
-                  Dictate once, then run every installed model on that audio. Shows
-                  speed side by side. {readyCount} installed.
+                  Measure the speed of all {readyCount} installed Whisper models on the last recording.
                 </p>
               </div>
               <Button

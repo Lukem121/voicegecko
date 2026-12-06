@@ -2,6 +2,7 @@ import { log } from '@acme/observability/log';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { showMicrophoneNotFoundNotification } from '~/lib/gecko-bar-notifications';
+import { queryClient } from '~/lib/query-client';
 import { syncDictationEventToStores } from '~/lib/sync-dictation-event';
 import { dictationService } from '~/services/dictation.service';
 import { useEventStore } from '~/stores/event.store';
@@ -67,11 +68,7 @@ export async function initializeTauriEvents(
         if (!options.isGeckoBar) {
           dictationService.setLastDictation(payload.text);
           void dictationService.playEndSoundIfEnabled();
-          void import('~/trpc').then(({ queryClient }) => {
-            void queryClient.invalidateQueries({
-              queryKey: ['local-dictations'],
-            });
-          });
+          void queryClient.invalidateQueries({ queryKey: ['local-dictations'] });
         }
       }
     });

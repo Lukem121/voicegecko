@@ -1,37 +1,70 @@
+
 param(
   [Parameter(Mandatory = $true)]
+  [ValidateSet('-full', '-update')]
   [string]$TagSuffix,
-
   [Parameter(Mandatory = $true)]
   [string]$ReleaseNameSuffix,
-
   [Parameter(Mandatory = $true)]
   [string]$ReleaseNotes,
-
   [Parameter(Mandatory = $true)]
   [string]$BundleDir
 )
 
-$VERSION = (Get-Content "apps/desktop/package.json" | ConvertFrom-Json).version
-$TAG_NAME = "app-v$VERSION$TagSuffix"
-$RELEASE_TITLE = "App v$VERSION$ReleaseNameSuffix"
+$ErrorActionPreference = 'Stop'
+$repo = 'Lukem121/voicegecko-releases'
+$version = (Get-Content 'apps/desktop/package.json' -Raw | ConvertFrom-Json).version
+$tag = "app-v$version$TagSuffix"
+$title = "App v$version$ReleaseNameSuffix"
 
-try {
-  gh release create $TAG_NAME --repo "Lukem121/voicegecko-releases" --title $RELEASE_TITLE --notes $ReleaseNotes 2>$null
-  Write-Host "Created release: $TAG_NAME"
+$files = @(Get-ChildItem -LiteralPath $BundleDir -Recurse -File | Where-Object {
+  $_.Name -like ('*_{0}_x64*' -f $version) -and $_.Extension -in '.msi', '.exe', '.sig'
+})
+$msi = @($files | Where-Object Extension -eq '.msi')
+if ($msi.Count -ne 1) {
+  throw "Expected one Windows x64 MSI for version $version, found $($msi.Count)"
 }
-catch {
-  Write-Host "Release $TAG_NAME already exists or creation failed - continuing with upload"
+$installer = $msi[0]
+$signaturePath = "$($installer.FullName).sig"
+if (-not (Test-Path -LiteralPath $signaturePath -PathType Leaf)) {
+  throw "The update signature for $($installer.Name) is missing"
 }
 
-Write-Host "Looking for artifacts in: $BundleDir"
-if (-not (Test-Path $BundleDir)) {
-  Write-Error "Bundle directory not found: $BundleDir"
-  exit 1
+gh release view $tag --repo $repo 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  gh release create $tag --repo $repo --title $title --notes $ReleaseNotes --latest=false
+  if ($LASTEXITCODE -ne 0) { throw "Could not create release $tag" }
 }
+$assetPaths = @($files.FullName)
+gh release upload $tag @assetPaths --repo $repo --clobber
+if ($LASTEXITCODE -ne 0) { throw "Could not upload release assets for $tag" }
 
-$ARTIFACTS = Get-ChildItem -Path $BundleDir -Recurse -File | Where-Object { $_.Extension -in @('.msi', '.exe', '.sig') }
-foreach ($artifact in $ARTIFACTS) {
-  Write-Host "Uploading artifact: $($artifact.Name)"
-  gh release upload $TAG_NAME $artifact.FullName --repo "Lukem121/voicegecko-releases" --clobber
+if ($TagSuffix -eq '-update') {
+  $manifestDir = Join-Path ([IO.Path]::GetTempPath()) ("voicegecko-release-" + [Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $manifestDir | Out-Null
+  $manifestPath = Join-Path $manifestDir 'latest.json'
+  try {
+    $signature = (Get-Content -LiteralPath $signaturePath -Raw).Trim()
+    if (!$signature) { throw "The update signature is empty" }
+    $assetName = [Uri]::EscapeDataString($installer.Name)
+    $manifest = @{
+      version = $version
+      notes = $ReleaseNotes
+      pub_date = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+      platforms = @{
+        'windows-x86_64' = @{
+          signature = $signature
+          url = "https://github.com/$repo/releases/download/$tag/$assetName"
+        }
+      }
+    } | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText($manifestPath, $manifest)
+    gh release upload $tag $manifestPath --repo $repo --clobber
+    if ($LASTEXITCODE -ne 0) { throw "Could not upload updater manifest for $tag" }
+    gh release edit $tag --repo $repo --latest
+    if ($LASTEXITCODE -ne 0) { throw "Could not mark $tag as the latest release" }
+  } finally {
+    Remove-Item -LiteralPath $manifestPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $manifestDir -Force -ErrorAction SilentlyContinue
+  }
 }

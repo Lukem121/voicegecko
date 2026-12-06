@@ -1,6 +1,6 @@
 use crate::dictation::types::EngineId;
 use crate::speech::engine::DictationEngine;
-use crate::speech::gpu_whisper;
+use crate::speech::{gpu_whisper, nemotron};
 use std::sync::Arc;
 
 pub struct EngineRegistry {
@@ -10,7 +10,10 @@ pub struct EngineRegistry {
 impl EngineRegistry {
     pub fn new() -> Self {
         Self {
-            engines: vec![Arc::new(gpu_whisper::GpuWhisperEngine::new())],
+            engines: vec![
+                Arc::new(gpu_whisper::GpuWhisperEngine::new()),
+                Arc::new(nemotron::NemotronEngine),
+            ],
         }
     }
 

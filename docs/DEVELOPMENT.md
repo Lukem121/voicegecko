@@ -38,7 +38,6 @@ cd apps/desktop && pnpm dev
 
 - **Framework**: Next.js + React + TypeScript
 - **Version**: Currently 0.1.0 (needs sync with desktop)
-- **Forced update enforcement**: TRPC route enforces `MIN_SUPPORTED_DESKTOP_VERSION` via HTTP 426
 
 ## Common Tasks
 

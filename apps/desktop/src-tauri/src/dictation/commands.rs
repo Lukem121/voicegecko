@@ -77,9 +77,10 @@ pub fn get_feature_flags() -> FeatureFlags {
 
 #[tauri::command]
 pub fn list_dictation_engines(
+    app: AppHandle,
     manager: State<'_, Arc<DictationSessionManager>>,
 ) -> Vec<(String, String, bool)> {
-    manager.list_engines()
+    manager.list_engines(&app)
 }
 
 #[tauri::command]
@@ -203,8 +204,12 @@ pub async fn compare_ready_whisper_models_on_samples(
     app: AppHandle,
     manager: State<'_, Arc<DictationSessionManager>>,
 ) -> Result<WhisperModelCompareResponse, String> {
-    let (samples, sample_rate) = manager.last_compare_samples()?;
-    crate::speech::whisper_sidecar::compare_ready_models_on_samples(&app, &samples, sample_rate)
+    let clip = manager.last_compare_clip()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::speech::whisper_sidecar::compare_ready_models_on_samples(&app, &clip.samples, clip.sample_rate)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -213,8 +218,12 @@ pub async fn score_whisper_models_on_last_clip(
     manager: State<'_, Arc<DictationSessionManager>>,
     model_ids: Vec<String>,
 ) -> Result<WhisperModelCompareResponse, String> {
-    let (samples, sample_rate) = manager.last_compare_samples()?;
-    crate::speech::whisper_sidecar::score_models_on_samples(&app, &samples, sample_rate, &model_ids)
+    let clip = manager.last_compare_clip()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::speech::whisper_sidecar::score_models_on_samples(&app, &clip.samples, clip.sample_rate, &model_ids)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -264,4 +273,19 @@ pub fn save_engine_feedback(
         rating,
         notes.as_deref(),
     )
+}
+
+#[tauri::command]
+pub async fn count_local_dictated_words(app: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = crate::db::open_db(&app)?;
+        let mut statement = db.prepare("SELECT content FROM dictations").map_err(|error| error.to_string())?;
+        let mut rows = statement.query_map([], |row| row.get::<_, String>(0)).map_err(|error| error.to_string())?;
+        rows.try_fold(0, |total, row| {
+            row.map(|text| total + text.split_whitespace().count())
+                .map_err(|error| error.to_string())
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

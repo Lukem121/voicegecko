@@ -75,8 +75,8 @@ function CompletionStep() {
     openUrl('https://discord.gg/wfMY47mUvM');
   };
 
-  const handleUpgradeToPro = () => {
-    openUrl('https://www.voicegecko.dev/pricing');
+  const handleOpenGitHub = () => {
+    openUrl('https://github.com/Lukem121/voicegecko');
   };
 
   return (
@@ -141,20 +141,19 @@ function CompletionStep() {
               </CardFooter>
             </Card>
 
-            {/* Optional support */}
+            {/* Source code */}
             <Card>
               <CardHeader>
-                <CardTitle>Support the project</CardTitle>
+                <CardTitle>Open source</CardTitle>
                 <p className="text-muted-foreground text-sm">
-                  Voice Gecko is free and open source. Optional Support helps
-                  fund ongoing development — same product either way.
+                  Browse the source code, report bugs or contribute on GitHub.
                 </p>
               </CardHeader>
               <CardContent className="space-y-3">
                 <ul className="space-y-2 text-sm">
                   <li className="flex items-center gap-2">
                     <Check className="h-3 w-3 text-green-600" />
-                    Full product on Free
+                    Free to use
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="h-3 w-3 text-green-600" />
@@ -169,10 +168,10 @@ function CompletionStep() {
               <CardFooter>
                 <Button
                   className="w-full"
-                  onClick={handleUpgradeToPro}
+                  onClick={handleOpenGitHub}
                   variant="outline"
                 >
-                  Support Voice Gecko
+                  View on GitHub
                 </Button>
               </CardFooter>
             </Card>

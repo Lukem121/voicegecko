@@ -5,31 +5,30 @@
 
 Instant voice-to-text dictation for desktop — free and open source.
 
-Press a shortcut, speak, get text on your clipboard. Local speech models (Parakeet / Moonshine / Whisper). Transcripts stay on your device.
+Press a shortcut, speak, get text on your clipboard. The desktop app uses Whisper locally. Transcripts stay on your device.
 
 | | |
 |---|---|
-| **Download** | [voicegecko.dev/download](https://www.voicegecko.dev/download) · [GitHub Releases](https://github.com/Lukem121/voicegecko-releases/releases/latest) |
+| **Download** | [voicegecko.dev/download](https://www.voicegecko.dev/download) · [GitHub Releases](https://github.com/Lukem121/voicegecko-releases/releases) |
 | **Website** | [voicegecko.dev](https://www.voicegecko.dev) |
 | **Discord** | [Join](https://discord.gg/wfMY47mUvM) |
-| **Support the project** | [Optional $5.99/mo](https://www.voicegecko.dev/pricing) |
 | **Security** | [SECURITY.md](SECURITY.md) |
 
 ## Download (recommended)
 
 Most people should install a release build — no Node, Rust, or database setup.
 
-1. Go to **[voicegecko.dev/download](https://www.voicegecko.dev/download)** (or the [latest GitHub release](https://github.com/Lukem121/voicegecko-releases/releases/latest))
-2. Install the Windows `.msi` (macOS/Linux builds when available)
+1. Go to **[voicegecko.dev/download](https://www.voicegecko.dev/download)** (or [GitHub Releases](https://github.com/Lukem121/voicegecko-releases/releases))
+2. Install the Windows `.msi` from the newest Full release.
 3. On first launch, speech models download once — then dictation works offline
 
-Optional **Support** ($5.99/mo) funds development. Free and Support are the same product — no paywalled features.
+The app is free and runs without an account.
 
 ## Privacy
 
 - Dictation runs on-device
 - Transcripts and dictionary words stay in local SQLite
-- Account is optional (Support checkout / feedback only)
+- App updates use public GitHub releases.
 
 ## Develop from source
 
@@ -37,7 +36,6 @@ Optional **Support** ($5.99/mo) funds development. Free and Support are the same
 git clone https://github.com/Lukem121/voicegecko.git
 cd voicegecko
 pnpm install
-cp .env.example .env   # placeholders only — never commit real secrets
 pnpm dev:web           # Next.js site
 ```
 
@@ -62,10 +60,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Prerequisites: Node 22.14+, PNPM 9.6+, R
 | Path | Role |
 |------|------|
 | `apps/desktop` | Tauri desktop app |
-| `apps/web` | Next.js site, auth, billing, API |
-| `packages/*` | api, auth, db, ui, email, payment, … |
+| `apps/web` | Static Next.js website |
+| `packages/*` | Shared UI and local utilities |
 
-Stack: React 19, Next.js 15, tRPC, Better Auth, Stripe, PostHog.
+Compare optional speech models in **Settings → Speed & accuracy**. See the [benchmark guide](apps/desktop/benchmarks/README.md).
 
 ## Sponsors
 

@@ -1,8 +1,6 @@
 import { log } from '@acme/observability/log';
-import { toast } from 'sonner';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import analytics from '~/lib/analytics/posthog-analytics';
 import { dictationService } from '~/services/dictation.service';
 
 export type EventState = {
@@ -142,7 +140,7 @@ export const useEventStore = create<EventState>()(
         }
       },
 
-      handleDictationComplete: async (transcript: string, metadata) => {
+      handleDictationComplete: async (transcript: string) => {
         log.info(
           '[EventStore] 🔊 handleDictationComplete called (main window only)',
           {

@@ -6,16 +6,12 @@ use crate::dictation::types::{
 };
 use crate::inject::{clipboard, undo};
 use crate::intent::profiles;
-use crate::speech::spoken_commands;
+use crate::speech::{nemotron, spoken_commands};
 use crate::audio::AudioData;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::sync::Arc;
-use once_cell::sync::Lazy;
 use tauri::{AppHandle, Emitter, Manager};
-
-static LAST_COMPARE_SAMPLES: Lazy<Mutex<Option<(Vec<f32>, u32)>>> =
-    Lazy::new(|| Mutex::new(None));
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +27,7 @@ pub struct EngineStatusItem {
 pub struct DictationSessionManager {
     registry: Arc<EngineRegistry>,
     active: Mutex<Option<ActiveSession>>,
+    last_clip: Mutex<Option<Arc<AudioData>>>,
 }
 
 struct ActiveSession {
@@ -47,6 +44,7 @@ impl DictationSessionManager {
         Self {
             registry: Arc::new(EngineRegistry::new()),
             active: Mutex::new(None),
+            last_clip: Mutex::new(None),
         }
     }
 
@@ -72,23 +70,28 @@ impl DictationSessionManager {
         let mode = InteractionMode::from_str_id(&request.mode)
             .ok_or_else(|| format!("Unknown mode: {}", request.mode))?;
 
-        if !crate::speech::whisper_sidecar::is_ready_for_app(&app)
-            && !crate::speech::whisper_sidecar::is_ready()
-        {
-            return Err(
-                "Whisper is still setting up. Open Settings → Speed & accuracy to download a model, then try again."
-                    .into(),
-            );
-        }
-
         let config = ModeConfig::for_mode(mode);
-        let engine_id = EngineId::InsanelyFastWhisper;
-
         let output_target = request
             .output_target
             .as_deref()
             .and_then(OutputTarget::from_str_id)
             .unwrap_or(config.output_target);
+        let engine_id = nemotron::selected(&app);
+
+        if output_target != OutputTarget::ScoreOnly {
+            match engine_id {
+                EngineId::InsanelyFastWhisper if !crate::speech::whisper_sidecar::is_ready_for_app(&app)
+                    && !crate::speech::whisper_sidecar::is_ready() => {
+                    return Err("Whisper is still setting up. Open Settings → Speed & accuracy to download a model, then try again.".into());
+                }
+                EngineId::NemotronNvfp4 => {
+                    if let Some(reason) = nemotron::unavailable_reason(&app) {
+                        return Err(reason.into());
+                    }
+                }
+                _ => {}
+            }
+        }
 
         if let Some(pipeline) = request.audio_pipeline.clone() {
             let audio_state = app.state::<crate::audio::AudioState>();
@@ -141,6 +144,14 @@ impl DictationSessionManager {
         );
         self.emit_phase(&app, &session_id, SessionPhase::Recording);
 
+        if output_target != OutputTarget::ScoreOnly && engine_id == EngineId::NemotronNvfp4 {
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = nemotron::prewarm(&app).await {
+                    log::warn!("Could not prewarm Nemotron during recording: {error}");
+                }
+            });
+        }
+
         Ok(SessionStatus {
             session_id,
             phase: "recording".into(),
@@ -170,10 +181,8 @@ impl DictationSessionManager {
 
         self.emit_phase(&app, &session_id, SessionPhase::Transcribing);
 
-        *LAST_COMPARE_SAMPLES.lock() = Some((
-            audio_data.samples.clone(),
-            audio_data.sample_rate,
-        ));
+        let audio_data = Arc::new(audio_data);
+        *self.last_clip.lock() = Some(Arc::clone(&audio_data));
 
         if output_target == OutputTarget::ScoreOnly {
             self.emit(
@@ -227,7 +236,7 @@ impl DictationSessionManager {
         mode: InteractionMode,
         engine_id: EngineId,
         output_target: OutputTarget,
-        audio_data: AudioData,
+        audio_data: Arc<AudioData>,
     ) -> Result<(), String> {
         let engine = self
             .registry
@@ -245,7 +254,7 @@ impl DictationSessionManager {
         );
 
         let result = engine
-            .transcribe_batch(&app, &audio_data.samples, audio_data.sample_rate)
+            .transcribe_batch(&app, audio_data)
             .await
             .map_err(|e| {
                 crate::speech::stt_log::error_fmt(
@@ -411,7 +420,11 @@ impl DictationSessionManager {
     }
 
     pub async fn bootstrap_optional_engines(&self, app: &AppHandle) -> Result<(), String> {
-        crate::speech::gpu_whisper::bootstrap_gpu_whisper(app).await
+        if nemotron::selected(app) == EngineId::NemotronNvfp4 {
+            nemotron::prewarm(app).await
+        } else {
+            crate::speech::gpu_whisper::bootstrap_gpu_whisper(app).await
+        }
     }
 
     pub async fn prewarm_engines(&self, app: &AppHandle) -> Result<(), String> {
@@ -455,7 +468,7 @@ impl DictationSessionManager {
             text,
             dictionary.as_deref(),
             dev_context.as_deref(),
-            Some(app),
+            app,
         )
         .await
         .unwrap_or_else(|_| text.to_string())
@@ -519,7 +532,7 @@ impl DictationSessionManager {
         }
     }
 
-    pub fn list_engines(&self) -> Vec<(String, String, bool)> {
+    pub fn list_engines(&self, app: &AppHandle) -> Vec<(String, String, bool)> {
         self.registry
             .list()
             .into_iter()
@@ -528,15 +541,15 @@ impl DictationSessionManager {
                     (
                         id.as_str().to_string(),
                         e.display_name().to_string(),
-                        e.is_available(),
+                        e.is_available(app),
                     )
                 })
             })
             .collect()
     }
 
-    pub fn last_compare_samples(&self) -> Result<(Vec<f32>, u32), String> {
-        LAST_COMPARE_SAMPLES.lock().clone().ok_or_else(|| {
+    pub fn last_compare_clip(&self) -> Result<Arc<AudioData>, String> {
+        self.last_clip.lock().clone().ok_or_else(|| {
             "No recorded audio yet — dictate something first, then compare models".into()
         })
     }
