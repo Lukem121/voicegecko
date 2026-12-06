@@ -666,20 +666,25 @@ pub fn score_models_on_samples(
                     let warm = Instant::now();
                     let cold_ms = load_and_first.elapsed().as_millis() as u64;
                     let text = transcribe_via_server(&path, &wav, None)?;
-                    Ok((text, warm.elapsed().as_millis() as u64, cold_ms))
+                    Ok((text, warm.elapsed().as_millis() as u64, cold_ms, false))
                 });
                 invalidate_server();
                 result
             }
             Backend::Local => super::model_lab::score(app, &id, &wav).map(|result| {
-                (result.text, result.latency_ms, result.ready_ms + result.first_inference_ms)
+                (
+                    result.text,
+                    result.latency_ms,
+                    result.ready_ms + result.first_inference_ms,
+                    result.draft_model.is_some(),
+                )
             }),
         };
         let selected = id == selected_id;
         let result = match output {
-            Ok((text, latency_ms, cold_ms)) => WhisperModelCompareResult {
+            Ok((text, latency_ms, cold_ms, used_draft)) => WhisperModelCompareResult {
                 model_id: id,
-                model_name: name,
+                model_name: if used_draft { format!("{name} + DFlash2") } else { name },
                 text_snippet: summarize_text(&text, 160),
                 text,
                 latency_ms,

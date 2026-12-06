@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager};
 const NEMOTRON: &str = "NVIDIA-Nemotron-3.5-Transcribe-30B-A4B";
 const NEMO_EXE: &str = "nemo-speech-0.3.1-windows-x86_64-cuda/bin/nemo-speech.exe";
 const RUNNER: &str = "resources/model-lab/run_asr.py";
+const DRAFT_MODEL: &str = "nemotron/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-DFlash2-BF16.gguf";
 
 const MODELS: [(&str, &str); 3] = [
     ("qwen3-asr-1.7b", "Qwen3-ASR 1.7B"),
@@ -26,6 +27,7 @@ pub struct ComparisonOutput {
     pub latency_ms: u64,
     pub ready_ms: u64,
     pub first_inference_ms: u64,
+    pub draft_model: Option<String>,
 }
 
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -108,19 +110,41 @@ pub fn list_comparison_models(app: AppHandle) -> Vec<ComparisonModel> {
 
 pub fn score(app: &AppHandle, id: &str, wav: &Path) -> Result<ComparisonOutput, String> {
     let root = root(app)?;
-    let mut command = Command::new(python(&root));
+    if id == "nemotron-nvfp4" && complete(&root, DRAFT_MODEL, 1_149_497_536) {
+        match run_comparison(app, &root, id, wav, Some(&root.join(DRAFT_MODEL))) {
+            Ok(result) => return Ok(result),
+            Err(error) => {
+                log::warn!("Nemotron DFlash2 failed, retrying with built-in decoding: {error}")
+            }
+        }
+    }
+    run_comparison(app, &root, id, wav, None)
+}
+
+fn run_comparison(
+    app: &AppHandle,
+    root: &Path,
+    id: &str,
+    wav: &Path,
+    draft_model: Option<&Path>,
+) -> Result<ComparisonOutput, String> {
+    let mut command = Command::new(python(root));
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    let output = command
+    command
         .arg(runner_path(app))
         .arg(id)
         .arg("--model-root")
         .arg(root)
         .arg("--wav")
-        .arg(wav)
+        .arg(wav);
+    if let Some(draft_model) = draft_model {
+        command.arg("--draft-model").arg(draft_model);
+    }
+    let output = command
         .output()
         .map_err(|error| format!("Could not start the local speech runtime: {error}"))?;
     if !output.status.success() {

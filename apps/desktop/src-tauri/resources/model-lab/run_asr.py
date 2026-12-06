@@ -176,7 +176,7 @@ def benchmark(transcribe, corpus, repeats):
     clips = json.loads(corpus.read_text(encoding="utf-8"))["clips"]
     if not clips:
         raise ValueError("Corpus must contain at least one clip")
-    results = []
+    inputs = []
     for clip in clips:
         wav = (corpus.parent / clip["file"]).resolve(strict=True)
         with wave.open(str(wav), "rb") as audio:
@@ -185,7 +185,16 @@ def benchmark(transcribe, corpus, repeats):
             duration = audio.getnframes() / audio.getframerate()
         if not duration:
             raise ValueError(f"Audio is empty: {wav}")
-        attempts = [measure(transcribe, wav) for _ in range(repeats)]
+        inputs.append((clip, wav, duration))
+
+    # Rotate through the whole corpus between repeats, as consecutive dictations differ.
+    samples = [[] for _ in inputs]
+    for _ in range(repeats):
+        for (_, wav, _), attempts in zip(inputs, samples):
+            attempts.append(measure(transcribe, wav))
+
+    results = []
+    for (clip, _, duration), attempts in zip(inputs, samples):
         reference = words(clip["text"])
         results.append({
             "clipId": clip["clipId"], "seconds": duration,

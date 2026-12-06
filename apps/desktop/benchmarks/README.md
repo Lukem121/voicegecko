@@ -55,7 +55,7 @@ $weights = "$env:APPDATA/com.voicegecko.desktop/models/ggml-large-v3-turbo-q5_0.
 ```
 
 Use the Whisper weights selected in your own app. Each run loads one runtime,
-warms it on the first clip, then transcribes each clip three times by default.
+warms it on the first clip, then rotates through the corpus three times by default.
 The JSON report contains startup and first-inference times, warm p50 and p95,
 the ratio of transcription time to audio duration, aggregate word error rate,
 and all transcripts. Aggregate WER divides total edits by total reference
@@ -70,7 +70,8 @@ with `--repeats 5`. The clips come from the [LibriSpeech development subset](htt
 licensed [CC BY 4.0](https://www.openslr.org/12/). Record your own dictation
 sample to guide the model you use daily.
 
-Nemotron uses its built-in multi-token predictor by default. To test NVIDIA's
-optional DFlash2 draft on the same corpus, download its GGUF from the NVIDIA
-model repository and pass its path with `--draft-model`. Compare accuracy
-and warm latency before choosing either configuration.
+Engine Lab tries DFlash2 for NVFP4 when the draft weights are installed. It
+uses built-in decoding if the draft configuration fails. Add `-WithDraft`
+to the setup command to download those weights. For a corpus benchmark,
+compare the built-in multi-token predictor with DFlash2 by passing the
+draft GGUF path with `--draft-model` on the second run.

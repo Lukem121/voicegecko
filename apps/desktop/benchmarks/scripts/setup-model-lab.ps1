@@ -1,7 +1,8 @@
 
 param(
   [ValidateSet('Qwen', 'IQ4_NL', 'NVFP4')]
-  [string[]]$Models = @('Qwen', 'NVFP4')
+  [string[]]$Models = @('Qwen', 'NVFP4'),
+  [switch]$WithDraft
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,6 +43,9 @@ if ($decoders.Count -gt 0) {
   $nemoRevision = 'cbd72f20b96fab06e8106dba70408210fd789794'
   $prefix = 'NVIDIA-Nemotron-3.5-Transcribe-30B-A4B'
   $files = @("$prefix-Encoder-F16.gguf") + @($decoders | ForEach-Object { "$prefix-$_.gguf" })
+  if ($WithDraft) {
+    $files += "$prefix-DFlash2-BF16.gguf"
+  }
   $downloadArgs = @('tool', 'run', '--from', 'huggingface_hub', 'hf', 'download', $nemoRepo)
   $downloadArgs += $files
   $downloadArgs += @('--revision', $nemoRevision, '--local-dir', (Join-Path $root 'nemotron'))
