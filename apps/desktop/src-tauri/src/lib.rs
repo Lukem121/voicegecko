@@ -149,6 +149,8 @@ pub fn run() {
             speech::model_lab::list_comparison_models,
             speech::nemotron::get_dictation_engine,
             speech::nemotron::set_dictation_engine,
+            speech::nemotron::get_nemotron_acceleration,
+            speech::nemotron::retry_nemotron_acceleration,
             speech::speech_tools::get_speech_tools,
             speech::speech_tools::save_speech_settings,
             speech::speech_tools::analyze_speech,
@@ -227,6 +229,7 @@ pub fn run() {
             }
 
             speech::models::bootstrap_required_models(app.handle());
+            speech::live_preview::prewarm(app.handle());
 
             // Set up the selected dictation engine after startup.
             let app_handle = app.handle().clone();

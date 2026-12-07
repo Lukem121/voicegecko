@@ -45,7 +45,7 @@ pub fn start_recording(
     if fast_finish {
         hub.enable();
     }
-    let handle = CaptureHandle::start(app.clone(), device, Some(hub.clone()), fast_finish)
+    let handle = CaptureHandle::start(app.clone(), device, Some(hub.clone()))
         .inspect_err(|_| hub.disable())?;
     state.start_capture(handle)?;
 

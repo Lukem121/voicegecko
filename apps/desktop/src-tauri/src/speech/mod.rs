@@ -11,3 +11,5 @@ pub mod stt_log;
 pub mod transcription_hint;
 pub mod whisper_sidecar;
 pub mod model_lab;
+#[cfg(target_os = "windows")]
+mod process_job;

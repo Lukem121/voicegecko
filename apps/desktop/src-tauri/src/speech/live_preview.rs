@@ -40,6 +40,19 @@ impl LivePreview {
     }
 }
 
+pub fn prewarm(app: &AppHandle) {
+    let preferences = speech_tools::settings(app);
+    if !(preferences.fast_finish || preferences.live_preview) || !available(app) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = get_server(&app).await {
+            log::warn!("Could not prewarm the local streaming model: {error}");
+        }
+    });
+}
+
 pub struct LiveSession {
     // Dropping the sender stops a recording's connection, including while the runtime starts.
     _stop: oneshot::Sender<()>,
@@ -184,6 +197,8 @@ pub fn begin(app: &AppHandle, session_id: String, show_preview: bool) -> Option<
 
 struct Server {
     child: Child,
+    #[cfg(target_os = "windows")]
+    _job: Option<std::os::windows::io::OwnedHandle>,
     port: u16,
     token: String,
 }
@@ -225,6 +240,14 @@ impl Server {
             .kill_on_drop(true)
             .spawn()
             .map_err(|error| format!("Could not start the live speech engine: {error}"))?;
+        #[cfg(target_os = "windows")]
+        let job = child.raw_handle().and_then(|handle| {
+            super::process_job::bind_to_desktop(handle)
+                .inspect_err(|error| {
+                    log::warn!("Could not attach live speech to the app lifetime: {error}")
+                })
+                .ok()
+        });
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -256,7 +279,13 @@ impl Server {
         })
         .await
         .map_err(|_| "The live speech engine took too long to start.")??;
-        Ok(Self { child, port, token })
+        Ok(Self {
+            child,
+            #[cfg(target_os = "windows")]
+            _job: job,
+            port,
+            token,
+        })
     }
 }
 
@@ -268,6 +297,24 @@ struct RealtimeEvent {
     transcript: Option<String>,
 }
 
+async fn get_server(app: &AppHandle) -> Result<(u16, String), String> {
+    let manager = app.state::<LivePreview>();
+    let mut server = manager.0.lock().await;
+    if server
+        .as_mut()
+        .is_some_and(|server| !matches!(server.child.try_wait(), Ok(None)))
+    {
+        server.take();
+    }
+    if server.is_none() {
+        *server = Some(Server::start(&model_lab::model_root(app)?).await?);
+    }
+    let server = server
+        .as_ref()
+        .ok_or("The live speech engine did not start.")?;
+    Ok((server.port, server.token.clone()))
+}
+
 async fn stream(
     app: &AppHandle,
     session_id: &str,
@@ -276,23 +323,7 @@ async fn stream(
     show_preview: bool,
     finish: oneshot::Receiver<FinishRequest>,
 ) -> Result<(), String> {
-    let (port, token) = {
-        let manager = app.state::<LivePreview>();
-        let mut server = manager.0.lock().await;
-        if server
-            .as_mut()
-            .is_some_and(|server| !matches!(server.child.try_wait(), Ok(None)))
-        {
-            server.take();
-        }
-        if server.is_none() {
-            *server = Some(Server::start(&model_lab::model_root(app)?).await?);
-        }
-        let server = server
-            .as_ref()
-            .ok_or("The live speech engine did not start.")?;
-        (server.port, server.token.clone())
-    };
+    let (port, token) = get_server(app).await?;
     let preview = |text| {
         let _ = app.emit(
             DictationEvent::event_name(),

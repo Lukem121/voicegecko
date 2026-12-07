@@ -89,6 +89,35 @@ pub fn get_dictation_engine(app: AppHandle) -> EngineId {
 }
 
 #[tauri::command]
+pub fn get_nemotron_acceleration(app: AppHandle) -> Option<bool> {
+    let gpu = GPU.try_lock()?;
+    let runner = gpu.as_ref().filter(|runner| runner.model == NVFP4_ID)?;
+    let files = model_lab::nemotron_files(&model_lab::model_root(&app).ok()?, NVFP4_ID, true)?;
+    files.draft.map(|_| runner.draft)
+}
+
+#[tauri::command]
+pub async fn retry_nemotron_acceleration(app: AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut gpu = GPU.lock();
+        if selected(&app) != EngineId::NemotronNvfp4 {
+            return Err("Select Nemotron for everyday dictation first.".to_owned());
+        }
+        let files = model_lab::nemotron_files(&model_lab::model_root(&app)?, NVFP4_ID, true)
+            .ok_or(SETUP_MESSAGE)?;
+        if files.draft.is_none() {
+            return Err("Install the DFlash2 draft model before enabling acceleration.".into());
+        }
+        if gpu.as_ref().is_some_and(|runner| !runner.draft) {
+            gpu.take();
+        }
+        Ok(ensure_runner(&app, &mut gpu, NVFP4_ID)?.draft)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn set_dictation_engine(app: AppHandle, engine: EngineId) -> Result<EngineId, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut gpu = GPU.lock();
@@ -208,6 +237,8 @@ pub fn transcribe(
 
 struct Runner {
     child: Child,
+    #[cfg(target_os = "windows")]
+    _job: Option<std::os::windows::io::OwnedHandle>,
     client: Client,
     origin: String,
     token: String,
@@ -275,8 +306,19 @@ impl Runner {
             let _ = std::fs::remove_file(&diagnostics);
             format!("Could not launch the native Nemotron engine: {error}")
         })?;
+        #[cfg(target_os = "windows")]
+        let job = {
+            use std::os::windows::io::AsRawHandle;
+            super::process_job::bind_to_desktop(child.as_raw_handle())
+                .inspect_err(|error| {
+                    log::warn!("Could not attach Nemotron to the app lifetime: {error}")
+                })
+                .ok()
+        };
         let mut runner = Self {
             child,
+            #[cfg(target_os = "windows")]
+            _job: job,
             client,
             origin: format!("http://127.0.0.1:{port}"),
             token,

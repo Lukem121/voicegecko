@@ -34,14 +34,12 @@ impl CaptureHandle {
         app: AppHandle,
         device: Option<String>,
         streaming_hub: Option<Arc<StreamingAudioHub>>,
-        fast_finish: bool,
     ) -> Result<Self, String> {
         let (stop_tx, stop_rx) = unbounded::<CaptureCommand>();
         let (ready_tx, ready_rx) = bounded::<Result<(), String>>(1);
 
-        let thread = thread::spawn(move || {
-            run_capture(app, device, streaming_hub, fast_finish, stop_rx, ready_tx)
-        });
+        let thread =
+            thread::spawn(move || run_capture(app, device, streaming_hub, stop_rx, ready_tx));
 
         match ready_rx.recv_timeout(OPEN_TIMEOUT) {
             Ok(Ok(())) => Ok(Self { thread, stop_tx }),
@@ -90,7 +88,6 @@ fn run_capture(
     app: AppHandle,
     device: Option<String>,
     streaming_hub: Option<Arc<StreamingAudioHub>>,
-    fast_finish: bool,
     stop_rx: Receiver<CaptureCommand>,
     ready_tx: Sender<Result<(), String>>,
 ) -> Vec<f32> {
@@ -154,13 +151,11 @@ fn run_capture(
                 prod,
                 move |level| {
                     let now = Instant::now();
-                    if fast_finish {
-                        let elapsed = now.duration_since(capture_start).as_millis() as u64;
-                        if !level.is_silence || level.peak >= 0.008 {
-                            callback_audible_ms.store(elapsed, Ordering::Relaxed);
-                        }
-                        callback_audio_ms.store(elapsed, Ordering::Release);
+                    let elapsed = now.duration_since(capture_start).as_millis() as u64;
+                    if !level.is_silence || level.peak >= 0.008 {
+                        callback_audible_ms.store(elapsed, Ordering::Relaxed);
                     }
+                    callback_audio_ms.store(elapsed, Ordering::Release);
                     if now.duration_since(last_emit) >= Duration::from_millis(33) {
                         let _ = app_level.emit("audio-level", level);
                         last_emit = now;
@@ -185,25 +180,21 @@ fn run_capture(
             let _ = ready_tx.send(Ok(()));
 
             if matches!(stop_rx.recv(), Ok(CaptureCommand::Stop)) {
-                if fast_finish {
-                    let stopped_at = Instant::now();
-                    loop {
-                        let since_stop = stopped_at.elapsed();
-                        let elapsed = capture_start.elapsed().as_millis() as u64;
-                        let last_audio = last_audio_ms.load(Ordering::Acquire);
-                        let last_audible = last_audible_ms.load(Ordering::Relaxed);
-                        if since_stop >= POST_ROLL
-                            || (since_stop >= QUIET_POST_ROLL
-                                && capture_is_quiet(elapsed, last_audio, last_audible))
-                        {
-                            break;
-                        }
-                        thread::sleep(
-                            Duration::from_millis(15).min(POST_ROLL.saturating_sub(since_stop)),
-                        );
+                let stopped_at = Instant::now();
+                loop {
+                    let since_stop = stopped_at.elapsed();
+                    let elapsed = capture_start.elapsed().as_millis() as u64;
+                    let last_audio = last_audio_ms.load(Ordering::Acquire);
+                    let last_audible = last_audible_ms.load(Ordering::Relaxed);
+                    if since_stop >= POST_ROLL
+                        || (since_stop >= QUIET_POST_ROLL
+                            && capture_is_quiet(elapsed, last_audio, last_audible))
+                    {
+                        break;
                     }
-                } else {
-                    thread::sleep(POST_ROLL);
+                    thread::sleep(
+                        Duration::from_millis(15).min(POST_ROLL.saturating_sub(since_stop)),
+                    );
                 }
             }
 
@@ -240,7 +231,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fast_finish_shortens_the_tail_only_after_measured_silence() {
+    fn shortens_the_tail_only_after_measured_silence() {
         assert!(capture_is_quiet(1000, 990, 720));
         assert!(!capture_is_quiet(1000, 990, 980));
         assert!(!capture_is_quiet(1000, 850, 600));

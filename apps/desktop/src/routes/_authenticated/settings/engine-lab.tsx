@@ -39,6 +39,24 @@ function EngineLabPage() {
   });
   const nemotron = comparisonModels.find((model) => model.id === 'nemotron-nvfp4');
   const usingNemotron = engine === 'nemotron_nvfp4';
+  const { data: acceleration } = useQuery({
+    queryKey: ['nemotron-acceleration'],
+    queryFn: () => invoke<boolean | null>('get_nemotron_acceleration'),
+    enabled: usingNemotron,
+    refetchInterval: 3000,
+  });
+  const retryAcceleration = useMutation({
+    mutationFn: () => invoke<boolean>('retry_nemotron_acceleration'),
+    onSuccess: (accelerated) => {
+      queryClient.setQueryData(['nemotron-acceleration'], accelerated);
+      if (accelerated) {
+        toast.success('DFlash acceleration is active');
+      } else {
+        toast.info('Nemotron is ready with standard decoding');
+      }
+    },
+    onError: (error) => toast.error(String(error)),
+  });
   const switchEngine = useMutation({
     mutationFn: (engine: EngineId) => invoke<EngineId>('set_dictation_engine', { engine }),
     onSuccess: (engine) => {
@@ -48,6 +66,7 @@ function EngineLabPage() {
     onError: (error) => toast.error(String(error)),
   });
   const activeModel = whisperModels.find((model) => model.selected);
+  const accelerationLabel = acceleration ? 'DFlash acceleration active' : 'Standard decoding active';
   let activeLabel = 'None selected';
   if (usingNemotron) {
     activeLabel = 'Nemotron 3.5 Transcribe · NVFP4';
@@ -74,17 +93,34 @@ function EngineLabPage() {
           {usingNemotron && nemotron?.ready === false ? (
             <p className="text-destructive text-sm">Nemotron setup required.</p>
           ) : null}
+          {usingNemotron && (retryAcceleration.isPending || typeof acceleration === 'boolean') ? (
+            <p className="text-muted-foreground text-xs" role="status">
+              {retryAcceleration.isPending ? 'Reloading Nemotron…' : accelerationLabel}
+            </p>
+          ) : null}
         </div>
-        {usingNemotron || nemotron?.ready ? (
-          <Button
-            disabled={!engine || switchEngine.isPending}
-            onClick={() => switchEngine.mutate(usingNemotron ? 'insanely_fast_whisper' : 'nemotron_nvfp4')}
-            type="button"
-            variant={usingNemotron ? 'outline' : 'default'}
-          >
-            {usingNemotron ? 'Switch to Whisper' : 'Use Nemotron NVFP4 for dictation'}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {usingNemotron && (acceleration === false || retryAcceleration.isPending) ? (
+            <Button
+              disabled={switchEngine.isPending || retryAcceleration.isPending}
+              onClick={() => retryAcceleration.mutate()}
+              type="button"
+              variant="outline"
+            >
+              Retry acceleration
+            </Button>
+          ) : null}
+          {usingNemotron || nemotron?.ready ? (
+            <Button
+              disabled={!engine || switchEngine.isPending || retryAcceleration.isPending}
+              onClick={() => switchEngine.mutate(usingNemotron ? 'insanely_fast_whisper' : 'nemotron_nvfp4')}
+              type="button"
+              variant={usingNemotron ? 'outline' : 'default'}
+            >
+              {usingNemotron ? 'Switch to Whisper' : 'Use Nemotron NVFP4 for dictation'}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <DictationOptions />

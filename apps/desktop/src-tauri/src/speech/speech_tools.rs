@@ -310,6 +310,7 @@ pub fn save_speech_settings(
     let saved = serde_json::to_value(&preferences).map_err(|error| error.to_string())?;
     store.set(SETTINGS, saved);
     store.save().map_err(|error| error.to_string())?;
+    live_preview::prewarm(&app);
     Ok(preferences)
 }
 
