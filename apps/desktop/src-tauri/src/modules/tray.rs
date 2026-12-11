@@ -139,7 +139,7 @@ impl TrayManager {
                     show_window_and_navigate(app, "/dictionary");
                 }
                 "exit" => {
-                    std::process::exit(0);
+                    app.exit(0);
                 }
                 _ => {}
             })

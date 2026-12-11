@@ -24,6 +24,7 @@ import { Link, useLocation } from '@tanstack/react-router';
 import { open } from '@tauri-apps/plugin-shell';
 import type { LucideIcon } from 'lucide-react';
 import {
+  AudioLines,
   BookOpen,
   ExternalLink,
   FileText,
@@ -118,6 +119,7 @@ const data: NavigationData = {
       // ],
     },
     { title: 'Speed & accuracy', url: '/settings/engine-lab', icon: Gauge },
+    { title: 'Speech Studio', url: '/settings/speech-studio', icon: AudioLines },
     { title: 'Help & Support', url: '#support', icon: MessageCircle },
     {
       title: 'Keyboard Shortcuts',

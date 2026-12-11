@@ -24,6 +24,7 @@ export type RecordingOptions = {
   isKeyboardShortcut?: boolean;
   mode?: string;
   outputTarget?: 'paste_only' | 'box_only' | 'score_only';
+  showLivePreview?: boolean;
 };
 
 export class RecordingService {
@@ -186,6 +187,7 @@ export class RecordingService {
           },
         },
       });
+      useEventStore.getState().setRecordingError(description);
       return;
     }
 
@@ -212,6 +214,7 @@ export class RecordingService {
         const sessionPromise = invoke('start_dictation_session', {
           request: {
             mode,
+            showLivePreview: options.showLivePreview,
             outputTarget:
               options.outputTarget ??
               (settings.personalization.autoPasteOnCompletion
@@ -230,10 +233,18 @@ export class RecordingService {
           },
         });
 
-        await Promise.all([capturePromise, sessionPromise]);
+        const results = await Promise.allSettled([capturePromise, sessionPromise]);
+        const failure = results.find((result) => result.status === 'rejected');
+        if (failure) {
+          throw failure.reason;
+        }
+        useEventStore.getState().setRecordingStatus('recording');
       } catch (error) {
         if (captureStarted) {
           await invoke('cancel_recording').catch(() => undefined);
+          if (settings.audio.muteSystemAudio) {
+            await invoke('unmute_system_audio').catch(() => undefined);
+          }
         }
         await invoke('cancel_dictation_session').catch(() => undefined);
 
@@ -248,6 +259,7 @@ export class RecordingService {
           throw error;
         }
         log.warn('Failed to start dictation session:', error);
+        useEventStore.getState().setRecordingError(message);
         toast.error('Could not start dictation', { description: message });
         return;
       }
@@ -302,10 +314,6 @@ export class RecordingService {
       // Mark when recording is complete - dictation already started internally
       performanceTracker.markPhase('recordingStopTime');
 
-      if (options.playEndSound ?? this.shouldPlayEndSound()) {
-        await this.playNotificationSound('End');
-      }
-
       // Unmute system audio if it was muted
       const { settings } = useSettingsStore.getState();
       if (settings.audio.muteSystemAudio) {
@@ -317,6 +325,10 @@ export class RecordingService {
         }
       }
 
+      if (options.playEndSound ?? this.shouldPlayEndSound()) {
+        void this.playNotificationSound('End');
+      }
+
       // OPTIMIZATION: Skip frontend dictation call - it's already happening internally in Rust
       // This saves ~267ms of data serialization and transfer overhead
       log.info(
@@ -324,7 +336,13 @@ export class RecordingService {
       );
     } catch (error) {
       log.error(error, 'Failed to stop recording:');
-
+      await invoke('cancel_dictation_session').catch(() => undefined);
+      if (useSettingsStore.getState().settings.audio.muteSystemAudio) {
+        await invoke('unmute_system_audio').catch(() => undefined);
+      }
+      const eventStore = useEventStore.getState();
+      eventStore.resetDictationState();
+      eventStore.setRecordingError(error instanceof Error ? error.message : String(error));
       throw error;
     }
   }

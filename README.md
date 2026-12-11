@@ -24,6 +24,26 @@ Most people should install a release build — no Node, Rust, or database setup.
 
 Every desktop feature is free. The app runs without an account, subscription, or hosted database.
 
+> **Releases may lag behind `main`.** VoiceGecko is maintained by one person, and fixes land in this repo well before a release is cut. If you hit a bug, check whether it is already fixed on `main` and build from source (below) rather than waiting for a release.
+
+## Build the Windows installer from source
+
+Prerequisites: [Git](https://git-scm.com/), [Node 22.14+](https://nodejs.org/), [pnpm](https://pnpm.io/installation) 10+, [Rust](https://rustup.rs/) (stable, MSVC toolchain), [.NET 8 SDK](https://dotnet.microsoft.com/download) for the Whisper sidecar, and Visual Studio Build Tools with the "Desktop development with C++" workload.
+
+```powershell
+git clone https://github.com/Lukem121/voicegecko.git
+cd voicegecko
+pnpm install
+cd apps/desktop
+pnpm exec tauri build --bundles msi
+```
+
+The installer is written to `target/release/bundle/msi/`. Quit VoiceGecko from the system tray, then run it; your settings, history and downloaded models carry over.
+
+A message at the end of the build about a missing `TAURI_SIGNING_PRIVATE_KEY` is expected: it only affects signing for auto-updates, and the `.msi` is still produced. Locally built installers are unsigned, so Windows SmartScreen may ask you to confirm.
+
+To update later: `git pull`, `pnpm install`, and rebuild.
+
 ## Privacy
 
 - Dictation runs on-device

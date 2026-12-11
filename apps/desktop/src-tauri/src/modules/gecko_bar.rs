@@ -141,31 +141,30 @@ pub fn show_gecko_bar(app: AppHandle, options: Option<ShowGeckoBarOptions>) -> R
     }
 
     if let Some(window) = app.get_webview_window("gecko-bar") {
-        // Check if window is already visible
-        let is_visible = window.is_visible().unwrap_or(false);
-
-        if is_visible {
-            // Even if visible, ensure it's positioned correctly
-            position_gecko_bar(&window)?;
-            return Ok(());
-        }
-
-        // Position the transparent window at bottom center first
+        // Hiding a transparent WebView2 window and showing it again can leave
+        // its whole 520x360 area painted black until the next repaint. So after
+        // the first show, "hiding" only moves the window off-screen (see
+        // hide_gecko_bar) and the webview stays composited.
         position_gecko_bar(&window)?;
-
-        // Show the window (starts hidden and off-screen in tauri.conf.json)
-        window.show().map_err(|e| e.to_string())?;
-
+        if !window.is_visible().unwrap_or(false) {
+            window.show().map_err(|e| e.to_string())?;
+        }
+        GECKO_BAR_PARKED.store(false, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     } else {
         Err("Gecko bar window not found".to_string())
     }
 }
 
+static GECKO_BAR_PARKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[tauri::command]
 pub fn hide_gecko_bar(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("gecko-bar") {
-        window.hide().map_err(|e| e.to_string())?;
+        window
+            .set_position(PhysicalPosition::new(-32000, -32000))
+            .map_err(|e| e.to_string())?;
+        GECKO_BAR_PARKED.store(true, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     } else {
         Err("Gecko bar window not found".to_string())
@@ -385,7 +384,8 @@ fn position_gecko_bar_manual(window: &tauri::WebviewWindow) -> Result<(), String
 #[tauri::command]
 pub fn is_gecko_bar_visible(app: AppHandle) -> Result<bool, String> {
     if let Some(window) = app.get_webview_window("gecko-bar") {
-        window.is_visible().map_err(|e| e.to_string())
+        Ok(window.is_visible().map_err(|e| e.to_string())?
+            && !GECKO_BAR_PARKED.load(std::sync::atomic::Ordering::Relaxed))
     } else {
         Ok(false)
     }
@@ -393,6 +393,9 @@ pub fn is_gecko_bar_visible(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 pub fn reposition_gecko_bar(app: AppHandle) -> Result<(), String> {
+    if GECKO_BAR_PARKED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(());
+    }
     if let Some(window) = app.get_webview_window("gecko-bar") {
         position_gecko_bar(&window)?;
         Ok(())

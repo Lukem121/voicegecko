@@ -415,16 +415,13 @@ fn start_server(model_path: &Path) -> Result<PersistentSidecar, String> {
     })
 }
 
-fn transcribe_via_server(
+/// Starts (or restarts) the persistent server if it is missing, dead, or on another model.
+fn ensure_server(
+    guard: &mut Option<PersistentSidecar>,
     model_path: &Path,
-    wav_path: &Path,
-    prompt: Option<&str>,
-) -> Result<String, String> {
-    let mut guard = SERVER.lock();
+) -> Result<(), String> {
     let restart = match guard.as_mut() {
-        Some(server) => {
-            server.model_path != model_path || !child_alive(&mut server.child)
-        }
+        Some(server) => server.model_path != model_path || !child_alive(&mut server.child),
         None => true,
     };
     if restart {
@@ -434,6 +431,27 @@ fn transcribe_via_server(
         }
         *guard = Some(start_server(model_path)?);
     }
+    Ok(())
+}
+
+/// Loads the model ahead of the first dictation so it doesn't pay the cold-start cost.
+pub fn warm_server(app: &AppHandle) {
+    let Some(model_path) = whisper_model_path_for_app(app) else {
+        return;
+    };
+    match ensure_server(&mut SERVER.lock(), &model_path) {
+        Ok(()) => stt_log::info(ENGINE, "Persistent WhisperSidecar warmed"),
+        Err(e) => stt_log::warn(ENGINE, &format!("WhisperSidecar warm-up failed: {e}")),
+    }
+}
+
+fn transcribe_via_server(
+    model_path: &Path,
+    wav_path: &Path,
+    prompt: Option<&str>,
+) -> Result<String, String> {
+    let mut guard = SERVER.lock();
+    ensure_server(&mut guard, model_path)?;
 
     let server = guard
         .as_mut()
@@ -583,7 +601,61 @@ pub fn transcribe_samples(
         transcribe_wav_file(&model_path, &wav, prompt)
     });
     let _ = fs::remove_file(&wav);
-    result
+    result.map(|text| collapse_repeated_sentences(&text))
+}
+
+/// Whisper sometimes gets stuck and emits the same sentence over and over.
+/// Drop any sentence that repeats the one immediately before it.
+pub fn collapse_repeated_sentences(text: &str) -> String {
+    fn norm(s: &str) -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+    let mut out: Vec<&str> = Vec::new();
+    let mut last = String::new();
+    let mut start = 0;
+    let bytes: Vec<(usize, char)> = text.char_indices().collect();
+    for (i, &(idx, c)) in bytes.iter().enumerate() {
+        let next_is_space = bytes.get(i + 1).map_or(true, |&(_, n)| n.is_whitespace());
+        if matches!(c, '.' | '?' | '!') && next_is_space {
+            let end = idx + c.len_utf8();
+            let piece = &text[start..end];
+            let key = norm(piece);
+            if key.is_empty() || key != last {
+                out.push(piece.trim());
+            }
+            if !key.is_empty() {
+                last = key;
+            }
+            start = end;
+        }
+    }
+    let tail = text[start..].trim();
+    if !tail.is_empty() && norm(tail) != last {
+        out.push(tail);
+    }
+    out.retain(|p| !p.is_empty());
+    out.join(" ")
+}
+
+#[cfg(test)]
+mod repeat_tests {
+    use super::collapse_repeated_sentences as c;
+    #[test]
+    fn collapses_loops() {
+        assert_eq!(
+            c("a bit of a... I'll send you a few. I'll send you a few. I'll send you a few. Done!"),
+            "a bit of a... I'll send you a few. Done!"
+        );
+        assert_eq!(c("Yes. No. Yes."), "Yes. No. Yes.");
+        assert_eq!(c("Hello there"), "Hello there");
+        assert_eq!(c("Go. Go. go"), "Go.");
+    }
 }
 
 fn summarize_text(text: &str, max_chars: usize) -> String {

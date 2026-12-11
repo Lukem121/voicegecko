@@ -14,12 +14,13 @@ import { DICTATION_EVENT_CHANNEL } from '~/types/dictation-events';
 type DictationStoreState = {
   session: SessionStatus | null;
   partialText: string;
+  activeSessionId: string | null;
+  livePreviewError: string | null;
   finalText: string;
   formattedText: string;
   phase: string;
   error: string | null;
   lastEngineId: string | null;
-  lastLatencyMs: number | null;
   lastTranscript: string | null;
   lastAccuracy: {
     percent: number;
@@ -47,12 +48,13 @@ export const useDictationStore = create<DictationStoreState>()(
     (set, get) => ({
       session: null,
       partialText: '',
+      activeSessionId: null,
+      livePreviewError: null,
       finalText: '',
       formattedText: '',
       phase: 'idle',
       error: null,
       lastEngineId: null,
-      lastLatencyMs: null,
       lastTranscript: null,
       lastAccuracy: null,
       outputTarget: null,
@@ -83,24 +85,33 @@ export const useDictationStore = create<DictationStoreState>()(
         switch (event.type) {
           case 'sessionStarted':
             set({
+              activeSessionId: event.sessionId,
               phase: 'recording',
               lastEngineId: event.engineId,
               outputTarget: event.outputTarget,
               confirmText: null,
               partialText: '',
+              livePreviewError: null,
               finalText: '',
               formattedText: '',
               lastTranscript: null,
             });
             break;
           case 'partialTranscript':
-            set({ partialText: event.text, phase: 'transcribing' });
+            if (get().activeSessionId === event.sessionId && get().phase === 'recording') {
+              set({ partialText: event.text });
+            }
+            break;
+          case 'livePreviewError':
+            if (get().activeSessionId === event.sessionId && get().phase === 'recording') {
+              set({ livePreviewError: event.message });
+            }
             break;
           case 'finalTranscript':
             set({
+              partialText: '',
               finalText: event.text,
               lastEngineId: event.engineId,
-              lastLatencyMs: event.latencyMs,
               lastTranscript: event.text,
               phase: 'transcribing',
             });
@@ -112,6 +123,7 @@ export const useDictationStore = create<DictationStoreState>()(
             const needsConfirm = get().outputTarget === 'box_confirm_paste';
             set({
               partialText: '',
+              activeSessionId: null,
               finalText: '',
               formattedText: '',
               phase: needsConfirm ? 'confirm' : 'done',
@@ -129,6 +141,7 @@ export const useDictationStore = create<DictationStoreState>()(
               phase: 'error',
               session: null,
               partialText: '',
+              activeSessionId: null,
               finalText: '',
               formattedText: '',
             });
@@ -165,6 +178,8 @@ export const useDictationStore = create<DictationStoreState>()(
         set({
           session: null,
           partialText: '',
+          activeSessionId: null,
+          livePreviewError: null,
           finalText: '',
           formattedText: '',
           phase: 'idle',

@@ -30,7 +30,12 @@ static WhisperProcessorBuilder QualityBuilder(WhisperFactory factory, string lan
         .WithThreads(Environment.ProcessorCount)
         .WithProbabilities()
         .WithNoSpeechThreshold(0.4f)
-        .WithTemperature(0.0f);
+        .WithTemperature(0.0f)
+        // Repetition-loop guards: don't condition each 30s window on prior text,
+        // and re-decode at higher temperature when output looks repetitive.
+        .WithNoContext()
+        .WithTemperatureInc(0.2f)
+        .WithEntropyThreshold(2.4f);
     if (!string.IsNullOrWhiteSpace(prompt))
     {
         builder = builder.WithPrompt(prompt);

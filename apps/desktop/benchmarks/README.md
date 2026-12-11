@@ -15,13 +15,26 @@ the choice and keeps the model loaded on the GPU. Comparing models frees that
 GPU memory, and the next dictation loads NVFP4 again. **Switch to Whisper**
 restores your selected Whisper model. Qwen and IQ4_NL are available for comparison.
 
-## Prepare the Windows CUDA models
+## Speech Studio
+
+In **Settings → Speech Studio**, open a WAV, FLAC or MP3, make a recording,
+or use the last recorded clip. Choose transcription, spoken translation, or a
+question about the audio. Transcription can include speaker labels, word timings,
+and WebVTT subtitles. The result can be edited, copied or saved locally. Save a
+corrected spelling to your local dictionary when you want to reuse it.
+
+In **Speed & accuracy → Dictation options**, enable dictionary hints, choose the
+Nemotron transcript style or language, and turn on the live preview. VoiceGecko
+uses NVIDIA's CPU streaming model for the draft shown while you speak. Your
+selected everyday dictation engine produces the final text.
+
+## Prepare the Windows speech models
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a
 current NVIDIA driver. From the repository root in PowerShell:
 
 ```powershell
-& ./apps/desktop/benchmarks/scripts/setup-model-lab.ps1 -Models Qwen,NVFP4,IQ4_NL
+& ./apps/desktop/benchmarks/scripts/setup-model-lab.ps1 -Models Qwen,NVFP4,IQ4_NL,Streaming
 ```
 
 The script installs the runtimes and model weights under

@@ -173,8 +173,12 @@ export const useEventStore = create<EventState>()(
       // Selectors
       isRecording: () => get().recordingStatus === 'recording',
       isTranscribing: () => {
-        const status = get().dictationStatus;
-        return status === 'loading_model' || status === 'transcribing';
+        const { recordingStatus, dictationStatus } = get();
+        return (
+          recordingStatus === 'processing' ||
+          dictationStatus === 'loading_model' ||
+          dictationStatus === 'transcribing'
+        );
       },
     }),
     {

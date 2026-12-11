@@ -18,6 +18,7 @@ import { Route as OnboardingCompletionRouteImport } from './routes/onboarding/co
 import { Route as AuthenticatedDictionaryRouteImport } from './routes/_authenticated/dictionary'
 import { Route as AuthenticatedDictationsRouteImport } from './routes/_authenticated/dictations'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
+import { Route as AuthenticatedSettingsSpeechStudioRouteImport } from './routes/_authenticated/settings/speech-studio'
 import { Route as AuthenticatedSettingsShortcutsRouteImport } from './routes/_authenticated/settings/shortcuts'
 import { Route as AuthenticatedSettingsModelsRouteImport } from './routes/_authenticated/settings/models'
 import { Route as AuthenticatedSettingsEngineLabRouteImport } from './routes/_authenticated/settings/engine-lab'
@@ -69,6 +70,12 @@ const AuthenticatedSettingsIndexRoute =
     path: '/settings/',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedSettingsSpeechStudioRoute =
+  AuthenticatedSettingsSpeechStudioRouteImport.update({
+    id: '/settings/speech-studio',
+    path: '/settings/speech-studio',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedSettingsShortcutsRoute =
   AuthenticatedSettingsShortcutsRouteImport.update({
     id: '/settings/shortcuts',
@@ -99,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/settings/engine-lab': typeof AuthenticatedSettingsEngineLabRoute
   '/settings/models': typeof AuthenticatedSettingsModelsRoute
   '/settings/shortcuts': typeof AuthenticatedSettingsShortcutsRoute
+  '/settings/speech-studio': typeof AuthenticatedSettingsSpeechStudioRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -112,6 +120,7 @@ export interface FileRoutesByTo {
   '/settings/engine-lab': typeof AuthenticatedSettingsEngineLabRoute
   '/settings/models': typeof AuthenticatedSettingsModelsRoute
   '/settings/shortcuts': typeof AuthenticatedSettingsShortcutsRoute
+  '/settings/speech-studio': typeof AuthenticatedSettingsSpeechStudioRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
 }
 export interface FileRoutesById {
@@ -127,6 +136,7 @@ export interface FileRoutesById {
   '/_authenticated/settings/engine-lab': typeof AuthenticatedSettingsEngineLabRoute
   '/_authenticated/settings/models': typeof AuthenticatedSettingsModelsRoute
   '/_authenticated/settings/shortcuts': typeof AuthenticatedSettingsShortcutsRoute
+  '/_authenticated/settings/speech-studio': typeof AuthenticatedSettingsSpeechStudioRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
 }
 export interface FileRouteTypes {
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | '/settings/engine-lab'
     | '/settings/models'
     | '/settings/shortcuts'
+    | '/settings/speech-studio'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/settings/engine-lab'
     | '/settings/models'
     | '/settings/shortcuts'
+    | '/settings/speech-studio'
     | '/settings'
   id:
     | '__root__'
@@ -169,6 +181,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/engine-lab'
     | '/_authenticated/settings/models'
     | '/_authenticated/settings/shortcuts'
+    | '/_authenticated/settings/speech-studio'
     | '/_authenticated/settings/'
   fileRoutesById: FileRoutesById
 }
@@ -242,6 +255,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/settings/speech-studio': {
+      id: '/_authenticated/settings/speech-studio'
+      path: '/settings/speech-studio'
+      fullPath: '/settings/speech-studio'
+      preLoaderRoute: typeof AuthenticatedSettingsSpeechStudioRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/settings/shortcuts': {
       id: '/_authenticated/settings/shortcuts'
       path: '/settings/shortcuts'
@@ -273,6 +293,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedSettingsEngineLabRoute: typeof AuthenticatedSettingsEngineLabRoute
   AuthenticatedSettingsModelsRoute: typeof AuthenticatedSettingsModelsRoute
   AuthenticatedSettingsShortcutsRoute: typeof AuthenticatedSettingsShortcutsRoute
+  AuthenticatedSettingsSpeechStudioRoute: typeof AuthenticatedSettingsSpeechStudioRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
 }
 
@@ -283,6 +304,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSettingsEngineLabRoute: AuthenticatedSettingsEngineLabRoute,
   AuthenticatedSettingsModelsRoute: AuthenticatedSettingsModelsRoute,
   AuthenticatedSettingsShortcutsRoute: AuthenticatedSettingsShortcutsRoute,
+  AuthenticatedSettingsSpeechStudioRoute:
+    AuthenticatedSettingsSpeechStudioRoute,
   AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
 }
 

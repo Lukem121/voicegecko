@@ -9,6 +9,8 @@ import {
 } from '@acme/ui/components/ui/dropdown-menu';
 
 import { Input } from '@acme/ui/components/ui/input';
+import { Label } from '@acme/ui/components/ui/label';
+import { Switch } from '@acme/ui/components/ui/switch';
 import { Textarea } from '@acme/ui/components/ui/textarea';
 import {
   Tooltip,
@@ -17,6 +19,7 @@ import {
   TooltipTrigger,
 } from '@acme/ui/components/ui/tooltip';
 import { cn } from '@acme/ui/lib/utils';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import Fuse from 'fuse.js';
 import {
@@ -37,6 +40,8 @@ import { useDeleteDictation } from '~/features/dictation/use-delete-dictation';
 import { useGetDictations } from '~/features/dictation/use-get-dictations';
 import { useDebouncedSearch } from '~/hooks/use-debounced-search';
 import { recordingService } from '~/services/recording.service';
+import { getSpeechTools, saveSpeechPreferences, speechToolsKey, type SpeechTools } from '~/services/speech-tools.service';
+import { useDictationStore } from '~/stores/dictation.store';
 import { useEventStore } from '~/stores/event.store';
 
 type DictationItem = {
@@ -258,30 +263,46 @@ function DictationItem({
 // Recording area component
 function RecordingArea({
   transcript,
+  error,
+  liveError,
+  showLivePreview,
   isRecording,
   isTranscribing,
   isProcessing,
   onMicClick,
 }: {
   transcript: string | null;
+  error: string | null;
+  liveError: string | null;
+  showLivePreview: boolean;
   isRecording: boolean;
   isTranscribing: boolean;
   isProcessing: boolean;
   onMicClick: () => Promise<void>;
 }) {
+  let placeholder = 'Click the mic or press Ctrl+Shift+Z, then speak…';
+  if (isTranscribing || isProcessing) {
+    placeholder = 'Transcribing…';
+  } else if (isRecording) {
+    placeholder = showLivePreview ? 'Listening for speech…' : 'Recording… click the mic to finish.';
+  }
+
   return (
     <Card>
       <CardContent>
         <div className="space-y-4">
           <div className="relative">
             <Textarea
-              className="min-h-[200px] resize-none border-0 text-base focus-visible:ring-0"
-              placeholder="Click the mic or press Ctrl+Shift+Z, then speak…"
+              aria-label={isRecording && showLivePreview ? 'Live transcript preview' : 'Dictation transcript'}
+              className="min-h-[200px] resize-none border-0 pr-16 text-base focus-visible:ring-0"
+              placeholder={placeholder}
+              readOnly
               value={transcript ?? ''}
             />
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
+                  aria-label={isRecording ? 'Stop recording' : 'Start recording'}
                   className={cn(
                     'absolute top-3 right-3 h-10 w-10 rounded-full',
                     isRecording && 'animate-pulse'
@@ -295,10 +316,12 @@ function RecordingArea({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                Click to start dictating
+                {isRecording ? 'Stop recording' : 'Start dictating'}
               </TooltipContent>
             </Tooltip>
           </div>
+          {error ? <p className="text-destructive text-sm" role="alert">{error}</p> : null}
+          {isRecording && liveError ? <p className="text-muted-foreground text-sm" role="status">{liveError} You can still finish the recording.</p> : null}
         </div>
       </CardContent>
     </Card>
@@ -317,14 +340,30 @@ function RecordingPage() {
 
   // Search functionality
   const search = useDebouncedSearch({ delay: 300 });
+  const queryClient = useQueryClient();
+  const { data: speechTools } = useQuery({ queryKey: speechToolsKey, queryFn: getSpeechTools });
+  const speechPreference = useMutation({
+    mutationFn: (change: { livePreview?: boolean; fastFinish?: boolean }) => {
+      if (!speechTools) throw new Error('Speech settings are unavailable.');
+      return saveSpeechPreferences({ ...speechTools.preferences, ...change });
+    },
+    onSuccess: (preferences) => queryClient.setQueryData<SpeechTools>(speechToolsKey, (current) => current ? { ...current, preferences } : current),
+  });
 
   // External state from main event store
   const recordingStatus = useEventStore((state) => state.recordingStatus);
   const transcript = useEventStore((state) => state.transcript);
   const dictationStatus = useEventStore((state) => state.dictationStatus);
   const dictationError = useEventStore((state) => state.dictationError);
+  const recordingError = useEventStore((state) => state.recordingError);
   const isRecording = useEventStore((state) => state.isRecording());
   const isTranscribing = useEventStore((state) => state.isTranscribing());
+  const partialText = useDictationStore((state) => state.partialText);
+  const liveError = useDictationStore((state) => state.livePreviewError);
+  const lastEngineId = useDictationStore((state) => state.lastEngineId);
+  const showLivePreview = Boolean(speechTools?.liveReady && speechTools.preferences.livePreview);
+  const fastFinish = Boolean(speechTools?.liveReady && speechTools.preferences.fastFinish);
+  const speechPreferenceDisabled = isRecording || isTranscribing || isProcessing || speechPreference.isPending;
 
 
   // Flatten all dictations for search
@@ -403,7 +442,7 @@ function RecordingPage() {
 
     try {
       log.info('[Recording] 🚀 Calling recordingService.toggleRecording()...');
-      await recordingService.toggleRecording();
+      await recordingService.toggleRecording({ outputTarget: 'box_only' });
       log.info('[Recording] ✅ Recording toggled successfully');
     } catch (error) {
       log.error(error, '[Recording] ❌ Error during recording flow:');
@@ -431,16 +470,53 @@ function RecordingPage() {
   return (
     <TooltipProvider>
       <div className="flex flex-1 flex-col gap-6">
-        <div className="flex h-10 items-center justify-between">
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
           <h1 className="font-bold text-2xl tracking-tight">Record</h1>
+          <div className="flex flex-wrap items-center gap-4">
+            {speechTools?.liveReady ? (
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={showLivePreview}
+                  disabled={speechPreferenceDisabled}
+                  id="record-live-preview"
+                  onCheckedChange={(livePreview) => speechPreference.mutate({ livePreview })}
+                />
+                <Label htmlFor="record-live-preview">Live text</Label>
+              </div>
+            ) : null}
+            {speechTools?.liveReady ? (
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={fastFinish}
+                  disabled={speechPreferenceDisabled}
+                  id="record-fast-finish"
+                  onCheckedChange={(enabled) => speechPreference.mutate({ fastFinish: enabled })}
+                />
+                <Label htmlFor="record-fast-finish">Fast Finish</Label>
+              </div>
+            ) : null}
+            <Button asChild size="sm" variant="outline">
+              <Link to="/settings/speech-studio">Speech Studio</Link>
+            </Button>
+          </div>
         </div>
         <RecordingArea
+          error={recordingError ?? dictationError ?? (speechPreference.isError ? String(speechPreference.error) : null)}
           isProcessing={isProcessing}
           isRecording={isRecording}
           isTranscribing={isTranscribing}
+          liveError={liveError}
           onMicClick={handleMicClick}
-          transcript={transcript}
+          showLivePreview={showLivePreview}
+          transcript={isRecording ? partialText : transcript}
         />
+        {fastFinish ? (
+          <p className="text-muted-foreground text-sm" role="status">
+            {dictationStatus === 'complete' && transcript
+              ? lastEngineId === 'nemotron_streaming' ? 'Finished with Fast Finish.' : 'Finished with your selected dictation model.'
+              : 'Fast Finish uses the local streaming model when it can finish the full recording.'}
+          </p>
+        ) : null}
 
         {/* Recents Section */}
         <div className="space-y-4">

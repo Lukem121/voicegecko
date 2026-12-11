@@ -1,6 +1,6 @@
 
 param(
-  [ValidateSet('Qwen', 'IQ4_NL', 'NVFP4')]
+  [ValidateSet('Qwen', 'IQ4_NL', 'NVFP4', 'Streaming')]
   [string[]]$Models = @('Qwen', 'NVFP4'),
   [switch]$WithDraft
 )
@@ -50,7 +50,23 @@ if ($decoders.Count -gt 0) {
   $downloadArgs += $files
   $downloadArgs += @('--revision', $nemoRevision, '--local-dir', (Join-Path $root 'nemotron'))
   Invoke-Checked uv $downloadArgs
+}
 
+if ($Models -contains 'Streaming') {
+  $name = 'nemotron-3.5-asr-streaming-0.6b.q8_0.gguf'
+  $repo = 'nvidia/nemotron-3.5-asr-streaming-0.6b'
+  $revision = 'ea30d66debe3740a08b573244286791d423d6b3e'
+  $dir = Join-Path $root 'streaming'
+  Invoke-Checked uv @(
+    'tool', 'run', '--from', 'huggingface_hub', 'hf', 'download', $repo, $name,
+    '--revision', $revision, '--local-dir', $dir
+  )
+  if ((Get-FileHash -LiteralPath (Join-Path $dir $name)).Hash -ine '3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1') {
+    throw 'Streaming model checksum mismatch'
+  }
+}
+
+if ($decoders.Count -gt 0 -or $Models -contains 'Streaming') {
   $runtime = 'nemo-speech-0.3.1-windows-x86_64-cuda'
   $runtimeExe = Join-Path $root "$runtime/bin/nemo-speech.exe"
   if (!(Test-Path -LiteralPath $runtimeExe -PathType Leaf)) {

@@ -12,8 +12,8 @@ export function CapsulePreview({ className }: CapsulePreviewProps) {
   const phase = useDictationStore((s) => s.phase);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const displayText = partialText || finalText;
-  const isLive = phase === 'transcribing' && Boolean(partialText);
+  const isLive = phase === 'recording' && Boolean(partialText);
+  const displayText = isLive ? partialText : finalText;
   const isPreviewPhase =
     phase === 'recording' || phase === 'transcribing' || phase === 'formatting';
 
@@ -38,7 +38,7 @@ export function CapsulePreview({ className }: CapsulePreviewProps) {
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-          {isLive ? 'Live transcript' : 'Transcript'}
+          {isLive ? 'Live preview' : 'Transcript'}
         </span>
       </div>
       <div

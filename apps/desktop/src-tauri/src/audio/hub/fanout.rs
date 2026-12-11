@@ -19,8 +19,10 @@ impl StreamingAudioHub {
     }
 
     pub fn enable(&self) {
-        self.buffer.lock().clear();
-        self.enabled.store(true, Ordering::SeqCst);
+        let mut buffer = self.buffer.lock();
+        if !self.enabled.swap(true, Ordering::SeqCst) {
+            buffer.clear();
+        }
     }
 
     pub fn disable(&self) {

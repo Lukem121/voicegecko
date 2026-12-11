@@ -7,7 +7,9 @@ use crate::audio::devices;
 use crate::audio::pipeline::{debug_saves_enabled, process, save_debug_wav, AudioPipelineConfig};
 use crate::audio::playback;
 use crate::audio::state::AudioState;
-use crate::audio::types::{AudioDevice, AudioStopMetadata, PcmBuffer, SoundVariant, TARGET_SAMPLE_RATE};
+use crate::audio::types::{
+    AudioDevice, AudioStopMetadata, PcmBuffer, SoundVariant, TARGET_SAMPLE_RATE,
+};
 use crate::dictation::orchestrator::DictationOrchestrator;
 
 #[tauri::command]
@@ -38,7 +40,13 @@ pub fn start_recording(
     device: Option<String>,
 ) -> Result<(), String> {
     let hub = state.streaming_hub.clone();
-    let handle = CaptureHandle::start(app.clone(), device, Some(hub))?;
+    let fast_finish = crate::speech::speech_tools::settings(&app).fast_finish
+        && crate::speech::live_preview::available(&app);
+    if fast_finish {
+        hub.enable();
+    }
+    let handle = CaptureHandle::start(app.clone(), device, Some(hub.clone()))
+        .inspect_err(|_| hub.disable())?;
     state.start_capture(handle)?;
 
     app.emit("recording-state-changed", "recording".to_string())
@@ -50,7 +58,9 @@ pub fn stop_recording(
     state: tauri::State<AudioState>,
     app: tauri::AppHandle,
 ) -> Result<AudioStopMetadata, String> {
-    let raw_samples = state.stop_capture()?;
+    let raw_samples = state.stop_capture();
+    state.streaming_hub.disable();
+    let raw_samples = raw_samples?;
 
     if raw_samples.is_empty() {
         return Err("No audio data recorded".to_string());
@@ -82,6 +92,7 @@ pub fn stop_recording(
         }
     }
 
+    let captured_samples = raw_samples.len();
     let processed = process(raw_samples, &pipeline_config);
 
     if let Some(ts) = debug_ts {
@@ -111,13 +122,16 @@ pub fn stop_recording(
         "capture stopped"
     );
 
-    DictationOrchestrator::finish_capture(app, pcm);
+    DictationOrchestrator::finish_capture(app, pcm, captured_samples)?;
 
     Ok(stop_meta)
 }
 
 #[tauri::command]
-pub fn cancel_recording(state: tauri::State<AudioState>, app: tauri::AppHandle) -> Result<(), String> {
+pub fn cancel_recording(
+    state: tauri::State<AudioState>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
     state.cancel_capture();
 
     app.emit("recording-state-changed", "idle".to_string())
